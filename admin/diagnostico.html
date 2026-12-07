@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#4A90D9">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NuevaExpress">
+<link rel="apple-touch-icon" href="/assets/img/logo.jpg">
+<link rel="icon" type="image/jpeg" href="/assets/img/logo.jpg">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Diagnóstico — Admin NuevaExpress</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/main.css?v=202610222210">
+<style>
+.dg-card{background:white;border-radius:var(--radius);border:1px solid var(--border);padding:16px 20px;margin-bottom:14px}
+.dg-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #f0f0f0;font-size:.88rem}
+.dg-row:last-child{border-bottom:0}
+.ok{color:#15803d;font-weight:700}.bad{color:#b91c1c;font-weight:700}.warn{color:#b45309;font-weight:700}
+.dg-tbl{width:100%;border-collapse:collapse;font-size:.82rem}
+.dg-tbl th,.dg-tbl td{padding:8px 6px;border-bottom:1px solid #f0f0f0;text-align:left;vertical-align:top}
+.dg-tbl th{color:var(--muted);font-weight:600}
+.dg-wrap{overflow-x:auto}
+.dg-btn{padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:#f8fafc;cursor:pointer;font-size:.78rem;white-space:nowrap}
+.dg-res{font-size:.75rem;margin-top:6px;white-space:pre-wrap;word-break:break-word}
+</style>
+</head>
+<body>
+<button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+<div class="dashboard-layout">
+</head>
+<body>
+<button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+<div class="dashboard-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo"><img src="/assets/img/logo.jpg" alt="NuevaExpress"><span class="logo-text">Nueva<span>Express</span></span></div>
+      <div style="color:rgba(255,255,255,.4);font-size:.75rem;margin-top:4px">Administrador</div>
+    </div>
+    <ul class="sidebar-nav">
+      <li><a href="index.html">📊 Dashboard</a></li>
+      <li><a href="negocios.html">🏪 Negocios</a></li>
+      <li><a href="usuarios.html">👥 Usuarios</a></li>
+      <li><a href="pedidos.html">📋 Pedidos</a></li>
+      <li><a href="categorias.html">🏷️ Categorías</a></li>
+      <li><a href="zonas-entrega.html">🗺️ Zonas de Entrega</a></li>
+      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="reportes.html">📊 Reportes</a></li>
+      <li><a href="avisos.html">📢 Avisos</a></li>
+      <li><a href="diagnostico.html" class="active">🩺 Diagnóstico</a></li>
+      <li><a href="#" onclick="doLogout()">🚪 Salir</a></li>
+    </ul>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <h1>🩺 Diagnóstico de notificaciones</h1>
+      <p>Revisa correo, push y campanita de los dueños de negocio</p>
+    </div>
+    <div class="dg-card" id="sysBox">Revisando…</div>
+    <div class="dg-card">
+      <div class="dg-wrap"><table class="dg-tbl">
+        <thead><tr><th>Negocio</th><th>Dueño / correo</th><th>Push</th><th>Última campanita</th><th></th></tr></thead>
+        <tbody id="ownersBody"><tr><td colspan="5">Cargando…</td></tr></tbody>
+      </table></div>
+    </div>
+  </main>
+</div>
+<script src="../assets/js/app.js?v=202610222210"></script>
+<script>
+var adminUser = JSON.parse(localStorage.getItem('nuevaexpress_user') || '{}');
+if (!localStorage.getItem('nuevaexpress_token') || adminUser.role !== 'admin') window.location.href = 'https://nuevaexpress.com';
+var TK = localStorage.getItem('nuevaexpress_token');
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function gt(d){ if(!d) return '—'; var x=new Date(d.replace(' ','T')+'Z'); return x.toLocaleString('es-GT',{timeZone:'America/Guatemala'}); }
+
+async function load(){
+  try {
+    var r = await fetch('/api/admin/diag-notif',{headers:{Authorization:'Bearer '+TK}});
+    var d = await r.json();
+    if(!d.success) throw new Error(d.message||'Error');
+    var x = d.data;
+    var keyOk = x.onesignal_key.indexOf('NO')!==0;
+    document.getElementById('sysBox').innerHTML =
+      '<div class="dg-row"><span>📧 Servidor de correo (SMTP)</span><span class="'+(x.smtp.ok?'ok':'bad')+'">'+(x.smtp.ok?'Conecta bien':'FALLA: '+esc(x.smtp.error))+'</span></div>'+
+      '<div class="dg-row"><span>🔔 Llave de OneSignal</span><span class="'+(keyOk?'ok':'bad')+'">'+esc(x.onesignal_key)+'</span></div>';
+    var rows = x.owners.map(function(o){
+      var push = o.push_error ? '<span class="'+(o.push_error.indexOf('nunca')===0?'warn':'bad')+'">'+esc(o.push_error)+'</span>'
+        : (o.push_activas>0 ? '<span class="ok">'+o.push_activas+' dispositivo(s) activo(s)</span>' : '<span class="warn">'+o.push_total+' registrado(s), ninguno activo</span>');
+      return '<tr><td><strong>'+esc(o.business_name)+'</strong>'+(o.biz_active==1?'':'<br><span class="warn">inactivo</span>')+'</td>'+
+        '<td>'+esc(o.owner_name)+'<br><span style="color:var(--muted)">'+esc(o.email||'sin correo')+'</span></td>'+
+        '<td>'+push+'</td><td>'+gt(o.last_notif)+'<br><span style="color:var(--muted)">'+o.unread+' sin leer</span></td>'+
+        '<td><button class="dg-btn" onclick="testUser('+o.user_id+',this)">Enviar prueba</button><div class="dg-res" id="res'+o.user_id+'"></div></td></tr>';
+    }).join('');
+    document.getElementById('ownersBody').innerHTML = rows || '<tr><td colspan="5">No hay negocios</td></tr>';
+  } catch(e) {
+    document.getElementById('sysBox').innerHTML = '<span class="bad">Error: '+esc(e.message)+'</span>';
+  }
+}
+
+async function testUser(id, btn){
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  var box = document.getElementById('res'+id);
+  try {
+    var r = await fetch('/api/admin/diag-notif',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+TK},body:JSON.stringify({user_id:id})});
+    var d = await r.json();
+    if(!d.success) throw new Error(d.message||'Error');
+    var x = d.data, pr = {}; try{ pr = JSON.parse(x.push_resp); }catch(e){}
+    var pushTxt = x.push_http==200 && pr.id ? '✅ push enviado' : ('❌ push: '+(pr.errors?JSON.stringify(pr.errors):('HTTP '+x.push_http)));
+    if (x.push_http==200 && !pr.id) pushTxt = '⚠️ push: sin dispositivos suscritos';
+    box.innerHTML = '🔔 campanita: '+esc(x.campanita)+'\n'+esc(pushTxt)+'\n📧 '+esc(x.email);
+  } catch(e) { box.textContent = 'Error: '+e.message; }
+  btn.disabled = false; btn.textContent = 'Enviar prueba';
+}
+
+function doLogout(){ localStorage.clear(); window.location.href='/cliente/login.html'; }
+function toggleSidebar(){ var s=document.querySelector('.sidebar');var o=document.getElementById('sidebarOverlay');if(s)s.classList.toggle('open');if(o)o.classList.toggle('open'); }
+load();
+</script>
+<script src="/assets/js/pwa.js?v=202610251300"></script>
+</body>
+</html>

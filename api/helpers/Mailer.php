@@ -12,6 +12,8 @@ use PHPMailer\PHPMailer\Exception;
 
 class Mailer {
 
+    public static $lastError = '';
+
     private static function send(string $toEmail, string $toName, string $subject, string $htmlBody, string $altBody): bool {
         $mail = new PHPMailer(true);
         try {
@@ -33,8 +35,10 @@ class Mailer {
             $mail->AltBody = $altBody;
 
             $mail->send();
+            self::$lastError = '';
             return true;
         } catch (Exception $e) {
+            self::$lastError = $mail->ErrorInfo ?: $e->getMessage();
             error_log('Mailer error: ' . $e->getMessage());
             return false;
         }
@@ -82,6 +86,26 @@ class Mailer {
 </body>
 </html>
 HTML;
+    }
+
+    // Prueba de conexión SMTP (diagnóstico)
+    public static function testConnection(): array {
+        $mail = new PHPMailer(true);
+        try {
+            $mail->isSMTP();
+            $mail->Host       = 'mail.nuevaexpress.com';
+            $mail->SMTPAuth   = true;
+            $mail->Username   = 'notificaciones@nuevaexpress.com';
+            $mail->Password   = 'Edwinpalma971.';
+            $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
+            $mail->Port       = 465;
+            $mail->Timeout    = 10;
+            $ok = $mail->smtpConnect();
+            $mail->smtpClose();
+            return ['ok' => (bool)$ok, 'error' => $ok ? '' : $mail->ErrorInfo];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $mail->ErrorInfo ?: $e->getMessage()];
+        }
     }
 
     // ── 1. Pedido aceptado ────────────────────────────────────

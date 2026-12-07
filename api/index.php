@@ -542,6 +542,76 @@ try {
                 break;
             }
 
+            // ── DIAGNÓSTICO DE NOTIFICACIONES ────────────────────
+            // GET /api/admin/diag-notif
+            if ($action === 'diag-notif' && $method === 'GET') {
+                AuthMiddleware::requireRole('admin');
+                $db = Database::connect();
+                $out = [];
+                $out['onesignal_key'] = defined('ONESIGNAL_API_KEY') && ONESIGNAL_API_KEY ? ('definida (' . strlen(ONESIGNAL_API_KEY) . ' caracteres)') : 'NO DEFINIDA';
+                $out['smtp'] = Mailer::testConnection();
+                $owners = $db->query("SELECT b.id AS business_id, b.name AS business_name, b.is_active AS biz_active, u.id AS user_id, u.name AS owner_name, u.email, u.is_active AS user_active,
+                                        (SELECT MAX(created_at) FROM notifications n WHERE n.user_id = u.id) AS last_notif,
+                                        (SELECT COUNT(*) FROM notifications n WHERE n.user_id = u.id AND n.is_read = 0) AS unread
+                                      FROM businesses b JOIN users u ON u.id = b.user_id ORDER BY b.is_active DESC, b.name")->fetchAll(PDO::FETCH_ASSOC);
+                // Consultar suscripciones push en OneSignal (en paralelo)
+                $mh = curl_multi_init(); $handles = [];
+                if (defined('ONESIGNAL_API_KEY')) {
+                    foreach ($owners as $i => $o) {
+                        $ch = curl_init('https://api.onesignal.com/apps/' . PushNotification::APP_ID . '/users/by/external_id/' . urlencode((string)$o['user_id']));
+                        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_SSL_VERIFYPEER => false,
+                            CURLOPT_HTTPHEADER => ['Authorization: Key ' . ONESIGNAL_API_KEY, 'accept: application/json']]);
+                        curl_multi_add_handle($mh, $ch); $handles[$i] = $ch;
+                    }
+                    do { $st = curl_multi_exec($mh, $running); if ($running) curl_multi_select($mh, 1); } while ($running && $st == CURLM_OK);
+                }
+                foreach ($owners as $i => &$o) {
+                    $o['push_total'] = 0; $o['push_activas'] = 0; $o['push_error'] = '';
+                    if (!isset($handles[$i])) { $o['push_error'] = 'sin API key'; continue; }
+                    $code = curl_getinfo($handles[$i], CURLINFO_HTTP_CODE);
+                    $resp = json_decode(curl_multi_getcontent($handles[$i]), true);
+                    curl_multi_remove_handle($mh, $handles[$i]); curl_close($handles[$i]);
+                    if ($code === 404) { $o['push_error'] = 'nunca activó notificaciones'; continue; }
+                    if ($code !== 200) { $o['push_error'] = 'HTTP ' . $code . ' ' . substr(json_encode($resp['errors'] ?? $resp), 0, 120); continue; }
+                    foreach (($resp['subscriptions'] ?? []) as $sub) {
+                        if (stripos($sub['type'] ?? '', 'push') === false) continue;
+                        $o['push_total']++;
+                        if (!empty($sub['enabled']) && !empty($sub['token'])) $o['push_activas']++;
+                    }
+                }
+                unset($o);
+                curl_multi_close($mh);
+                $out['owners'] = $owners;
+                Response::success($out);
+                break;
+            }
+            // POST /api/admin/diag-notif  { user_id }  → envía prueba (campanita + push + correo)
+            if ($action === 'diag-notif' && $method === 'POST') {
+                AuthMiddleware::requireRole('admin');
+                $db = Database::connect();
+                $uid = (int)($body['user_id'] ?? 0);
+                $u = $db->prepare("SELECT id, name, email FROM users WHERE id = ? LIMIT 1"); $u->execute([$uid]); $u = $u->fetch(PDO::FETCH_ASSOC);
+                if (!$u) Response::error('Usuario no encontrado', 404);
+                $res = [];
+                try {
+                    $db->prepare("INSERT INTO notifications (user_id, type, title, message, data) VALUES (?,?,?,?,?)")
+                       ->execute([$uid, 'test', '🔔 Prueba de notificación', 'Si ves esto, las notificaciones funcionan.', json_encode(['url' => '/'])]);
+                    $res['campanita'] = 'ok';
+                } catch (\Throwable $e) { $res['campanita'] = 'error: ' . $e->getMessage(); }
+                $payload = ['app_id' => PushNotification::APP_ID, 'target_channel' => 'push', 'include_aliases' => ['external_id' => [strval($uid)]],
+                            'headings' => ['en' => '🔔 Prueba NuevaExpress'], 'contents' => ['en' => 'Si ves esto, las notificaciones push funcionan.'], 'url' => 'https://nuevaexpress.com/'];
+                $ch = curl_init('https://api.onesignal.com/notifications');
+                curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($payload), CURLOPT_TIMEOUT => 12, CURLOPT_SSL_VERIFYPEER => false,
+                    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8', 'Authorization: Key ' . (defined('ONESIGNAL_API_KEY') ? ONESIGNAL_API_KEY : ''), 'accept: application/json']]);
+                $r = curl_exec($ch); $res['push_http'] = curl_getinfo($ch, CURLINFO_HTTP_CODE); $res['push_resp'] = $r ?: curl_error($ch); curl_close($ch);
+                if (!empty($u['email'])) {
+                    $ok = Mailer::sendGeneric($u['email'], $u['name'], '🔔 Prueba de correo — NuevaExpress', '<p>Hola <strong>' . htmlspecialchars($u['name']) . '</strong>, este es un correo de prueba de NuevaExpress. Si lo recibiste, los correos funcionan.</p>');
+                    $res['email'] = $ok ? 'enviado a ' . $u['email'] : 'error: ' . Mailer::$lastError;
+                } else { $res['email'] = 'el usuario no tiene correo'; }
+                Response::success($res);
+                break;
+            }
+
             // Rutas admin generales
             switch ($action) {
                 case 'dashboard':  $ctrl->dashboard();  break;
