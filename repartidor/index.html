@@ -771,7 +771,7 @@ async function claimDelivery(id) {
       document.body.style.overflow='';
       init();
     }
-    else APP.toast(res.message||'Error al tomar entrega','error');
+    else { APP.toast(res.message||'Error al tomar entrega','error'); init(); }
   } catch(e) { APP.toast('Error de conexión','error'); }
 }
 
