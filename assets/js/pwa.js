@@ -65,7 +65,7 @@ OneSignalDeferred.push(async function(OneSignal) {
 // Aviso para activar notificaciones en paneles de negocio / repartidor / admin
 function nxMaybeAskPush(OneSignal) {
   var path = location.pathname;
-  if (!/^\/(negocio|repartidor|admin)\//.test(path)) return;
+  if (!/^\/(negocio|repartidor|admin)\//.test(path) && !/^\/cliente\/(index|pedido-detalle)\.html/.test(path) && path !== '/cliente/') return;
   var user = nxCurrentUser();
   if (!user.id || nxIsImpersonating()) return;
   if (!('Notification' in window)) return;
@@ -83,7 +83,7 @@ function nxMaybeAskPush(OneSignal) {
     box.innerHTML =
       '<div style="width:38px;height:38px;border-radius:12px;background:#f59e0b;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>' +
       '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:.86rem">' + (denied ? 'Notificaciones bloqueadas' : 'Activa las notificaciones') + '</div>' +
-      '<div style="font-size:.74rem;opacity:.75;margin-top:2px;line-height:1.3">' + (denied ? 'Permítelas en la configuración del navegador para no perder pedidos.' : 'Para enterarte de cada pedido aunque la app esté cerrada.') + '</div></div>' +
+      '<div style="font-size:.74rem;opacity:.75;margin-top:2px;line-height:1.3">' + (denied ? 'Permítelas en la configuración del navegador para no perder pedidos.' : (/^\/cliente\//.test(path) ? 'Para saber cuándo tu pedido es aceptado, sale y llega.' : 'Para enterarte de cada pedido aunque la app esté cerrada.')) + '</div></div>' +
       (denied ? '' : '<button type="button" data-a="on" style="flex-shrink:0;height:36px;padding:0 14px;border:0;border-radius:999px;background:#fff;color:#0f172a;font:800 .78rem inherit;font-family:inherit;cursor:pointer">Activar</button>') +
       '<button type="button" data-a="x" aria-label="Cerrar" style="flex-shrink:0;width:30px;height:30px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;font-size:.9rem">✕</button>';
     box.addEventListener('click', function (e) {

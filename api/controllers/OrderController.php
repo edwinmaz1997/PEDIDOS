@@ -365,7 +365,13 @@ class OrderController {
 
         $this->logStatus($orderId, 'pendiente', 'Pedido creado por el negocio', $user['id']);
 
-        // Respond immediately
+        // Notificar al cliente (antes de responder: en este servidor nada corre después de la respuesta)
+        try {
+            $this->notify($clientId, 'order_update', '🛒 Nuevo pedido', "Tu pedido #{$orderNumber} ha sido registrado por el negocio.", '/cliente/pedido-detalle.html?id='.$orderId);
+        } catch (\Exception $e) {
+            error_log('notify client error: ' . $e->getMessage());
+        }
+
         Response::success([
             'order_id'     => $orderId,
             'order_number' => $orderNumber,
@@ -373,14 +379,6 @@ class OrderController {
             'delivery_fee' => $deliveryFee,
             'total'        => $subtotal + $deliveryFee,
         ], 'Pedido creado exitosamente', 201);
-
-        // Notify client after response
-        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
-        try {
-            $this->notify($clientId, 'order_update', '🛒 Nuevo pedido', "Tu pedido #{$orderNumber} ha sido registrado por el negocio.", '/cliente/pedido-detalle.html?id='.$orderId);
-        } catch (\Exception $e) {
-            error_log('notify client error: ' . $e->getMessage());
-        }
     }
 
     // PUT /api/orders/{id}/respond  (negocio responds)
@@ -488,11 +486,22 @@ class OrderController {
         $this->logStatus($id, 'cancelado', 'Cancelado por el cliente: ' . $reason, $user['id']);
 
         // Notificar al negocio
-        $bizStmt = $this->db->prepare("SELECT b.user_id, b.name FROM businesses b WHERE b.id = ?");
+        $bizStmt = $this->db->prepare("SELECT b.user_id, b.name, u.email, u.name AS owner_name FROM businesses b LEFT JOIN users u ON u.id = b.user_id WHERE b.id = ?");
         $bizStmt->execute([$order['business_id']]);
         $biz = $bizStmt->fetch();
         if ($biz) {
-            $this->notify($biz['user_id'], 'order_cancelled', '❌ Pedido cancelado', "El pedido #{$order['order_number']} fue cancelado por el cliente. Motivo: {$reason}", '/negocio/index.html');
+            try {
+                $this->notify($biz['user_id'], 'order_cancelled', '❌ Pedido cancelado', "El pedido #{$order['order_number']} fue cancelado por el cliente. Motivo: {$reason}", '/negocio/index.html');
+            } catch (\Exception $e) { error_log('notify cancel: ' . $e->getMessage()); }
+            if (!empty($biz['email'])) {
+                try {
+                    Mailer::sendGeneric($biz['email'], $biz['owner_name'] ?: $biz['name'],
+                        "Pedido #{$order['order_number']} cancelado — NuevaExpress",
+                        '<p>Hola <strong>' . htmlspecialchars($biz['owner_name'] ?: $biz['name']) . '</strong>,</p>' .
+                        '<p>El cliente canceló el pedido <strong>#' . htmlspecialchars($order['order_number']) . '</strong>.</p>' .
+                        '<p>Motivo: ' . htmlspecialchars($reason) . '</p><p>— NuevaExpress</p>');
+                } catch (\Exception $e) { error_log('Email cancel negocio: ' . $e->getMessage()); }
+            }
         }
 
         Response::success(null, 'Pedido cancelado');

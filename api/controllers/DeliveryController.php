@@ -72,8 +72,10 @@ class DeliveryController {
         $delivery = $stmt->fetch();
         if (!$delivery) Response::error('Entrega no disponible', 400);
 
-        $this->db->prepare("UPDATE deliveries SET repartidor_id = ?, status = 'asignado', assigned_at = NOW() WHERE id = ?")
-                 ->execute([$user['id'], $id]);
+        // Solo uno puede tomarlo: si otro lo tomó primero, no se actualiza ninguna fila
+        $upd = $this->db->prepare("UPDATE deliveries SET repartidor_id = ?, status = 'asignado', assigned_at = NOW() WHERE id = ? AND status = 'disponible'");
+        $upd->execute([$user['id'], $id]);
+        if ($upd->rowCount() === 0) Response::error('Otro repartidor ya tomó este pedido', 409);
 
         // Obtener datos del pedido y repartidor
         $oStmt = $this->db->prepare("SELECT o.*, b.user_id as biz_user_id FROM orders o JOIN businesses b ON b.id = o.business_id WHERE o.id = ?");
@@ -186,7 +188,7 @@ class DeliveryController {
         $orderStatus = $dbStatus === 'entregado' ? 'entregado' : 'en_camino';
         $stmt = $this->db->prepare("
             SELECT o.id, o.client_id, o.order_number, u.email as client_email, u.name as client_name,
-                   b.name as business_name, us.name as repartidor_name
+                   b.name as business_name, b.user_id as biz_user_id, us.name as repartidor_name
             FROM deliveries d
             JOIN orders o ON o.id = d.order_id
             JOIN users u ON o.client_id = u.id
@@ -216,6 +218,12 @@ class DeliveryController {
                     try { Mailer::orderDelivered($row['client_email'], $row['client_name'], $row['order_number'], $row['business_name']); }
                     catch (\Exception $e) { error_log('Mailer error: ' . $e->getMessage()); }
                 }
+                // Avisar al negocio que se entregó
+                try {
+                    $this->pushToUser((int)$row['biz_user_id'], '✅ Pedido entregado',
+                        "El pedido #{$row['order_number']} fue entregado al cliente.",
+                        '/negocio/pedido-detalle.html?id=' . $row['id']);
+                } catch (\Exception $e) { error_log('push negocio entregado: ' . $e->getMessage()); }
                 // Track delivery reward
                 $month = date('Y-m');
                 $this->db->prepare("
