@@ -6,14 +6,14 @@
 // ============================================================
 
 // Solo permitir ejecución desde CLI o IP del servidor
-if (php_sapi_name() !== 'cli' && $_SERVER['REMOTE_ADDR'] !== '127.0.0.1') {
+if (php_sapi_name() !== 'cli' && ($_SERVER['REMOTE_ADDR'] ?? '') !== '127.0.0.1') {
     http_response_code(403);
     exit('Forbidden');
 }
 
 define('ROOT', dirname(__DIR__));
 require_once ROOT . '/config/config.php';
-require_once ROOT . '/config/Database.php';
+require_once ROOT . '/config/database.php';
 require_once ROOT . '/helpers/PushNotification.php';
 
 $db = Database::connect();
@@ -93,7 +93,8 @@ foreach ($pendingDeliveries as $delivery) {
     PushNotification::sendToMany($repartidorIds, $title, $msg, '/repartidor/index.html');
 
     // Guardar notificación para no repetir (en el primer repartidor como referencia)
-    $db->prepare("INSERT INTO notifications (user_id, type, title, message, data) VALUES (?,?,?,?,?)")
+    // is_read=1: solo sirve como registro para no repetir, no debe aparecer en la campanita
+    $db->prepare("INSERT INTO notifications (user_id, type, title, message, data, is_read) VALUES (?,?,?,?,?,1)")
        ->execute([
            $repartidorIds[0],
            'reminder_delivery',
