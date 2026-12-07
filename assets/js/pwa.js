@@ -5,34 +5,100 @@
 // ── OneSignal Init ────────────────────────────────────────────
 window.OneSignalDeferred = window.OneSignalDeferred || [];
 
+function nxCurrentUser() {
+  try { return JSON.parse(localStorage.getItem('nuevaexpress_user') || '{}') || {}; } catch (e) { return {}; }
+}
+function nxIsImpersonating() {
+  try { return !!localStorage.getItem('nx_admin_backup'); } catch (e) { return false; }
+}
+// Vincula este dispositivo con el usuario y repara la suscripción si se perdió
+async function nxSyncPush(OneSignal) {
+  var user = nxCurrentUser();
+  var token = null; try { token = localStorage.getItem('nuevaexpress_token'); } catch (e) {}
+  if (!user.id || !token) {
+    // Sesión cerrada: desvincular el dispositivo para no recibir avisos de otra cuenta
+    try { if (OneSignal.User.externalId) await OneSignal.logout(); } catch (e) {}
+    return;
+  }
+  if (nxIsImpersonating()) return;
+  try {
+    if (OneSignal.User.externalId !== String(user.id)) await OneSignal.login(String(user.id));
+  } catch (e) { console.warn('OneSignal login', e); }
+  try { OneSignal.User.addTags({ role: user.role || 'cliente', name: user.name || '' }); } catch (e) {}
+  // Permiso concedido pero suscripción caída (p.ej. tras limpiar caché): volver a suscribir
+  try {
+    if (OneSignal.Notifications.permission && !OneSignal.User.PushSubscription.optedIn) {
+      await OneSignal.User.PushSubscription.optIn();
+    }
+  } catch (e) { console.warn('OneSignal optIn', e); }
+}
+window.nxSyncPush = nxSyncPush;
+
 OneSignalDeferred.push(async function(OneSignal) {
   await OneSignal.init({
     appId: "36b01031-83d9-4f66-bad8-3c32478f9fb2",
     notifyButton: { enable: false },
     welcomeNotification: { disable: true },
+    autoResubscribe: true,
   });
 
-  // Link OneSignal user to our user ID when logged in
-  var user = JSON.parse(localStorage.getItem('nuevaexpress_user') || '{}');
-  if (user.id) {
-    OneSignal.login(String(user.id));
-    OneSignal.User.addTag('role', user.role || 'cliente');
-    OneSignal.User.addTag('name', user.name || '');
-  }
+  await nxSyncPush(OneSignal);
 
-  // Listen for permission changes
   OneSignal.Notifications.addEventListener('permissionChange', function(permission) {
-    console.log('Push permission:', permission);
+    if (permission) nxSyncPush(OneSignal);
+    var b = document.getElementById('nxPushAsk'); if (b && permission) b.remove();
+  });
+  OneSignal.User.PushSubscription.addEventListener('change', function(ev) {
+    if (ev && ev.current && ev.current.optedIn) { var b = document.getElementById('nxPushAsk'); if (b) b.remove(); }
   });
 
-  // Listen for notification clicks
   OneSignal.Notifications.addEventListener('click', function(event) {
     var url = event.notification.launchURL || '/';
     if (url && url !== window.location.href) {
       window.location.href = url;
     }
   });
+
+  nxMaybeAskPush(OneSignal);
 });
+
+// Aviso para activar notificaciones en paneles de negocio / repartidor / admin
+function nxMaybeAskPush(OneSignal) {
+  var path = location.pathname;
+  if (!/^\/(negocio|repartidor|admin)\//.test(path)) return;
+  var user = nxCurrentUser();
+  if (!user.id || nxIsImpersonating()) return;
+  if (!('Notification' in window)) return;
+  var subscribed = false;
+  try { subscribed = !!(OneSignal.Notifications.permission && OneSignal.User.PushSubscription.optedIn); } catch (e) {}
+  if (subscribed) return;
+  var denied = Notification.permission === 'denied';
+  var snooze = 0; try { snooze = +localStorage.getItem('nx_push_ask_snooze') || 0; } catch (e) {}
+  if (Date.now() < snooze) return;
+  function show() {
+    if (document.getElementById('nxPushAsk')) return;
+    var box = document.createElement('div');
+    box.id = 'nxPushAsk';
+    box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2900;max-width:460px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-radius:18px;background:#0f172a;color:#fff;box-shadow:0 18px 40px -16px rgba(15,23,42,.75);font-family:"Plus Jakarta Sans",system-ui,sans-serif';
+    box.innerHTML =
+      '<div style="width:38px;height:38px;border-radius:12px;background:#f59e0b;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>' +
+      '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:.86rem">' + (denied ? 'Notificaciones bloqueadas' : 'Activa las notificaciones') + '</div>' +
+      '<div style="font-size:.74rem;opacity:.75;margin-top:2px;line-height:1.3">' + (denied ? 'Permítelas en la configuración del navegador para no perder pedidos.' : 'Para enterarte de cada pedido aunque la app esté cerrada.') + '</div></div>' +
+      (denied ? '' : '<button type="button" data-a="on" style="flex-shrink:0;height:36px;padding:0 14px;border:0;border-radius:999px;background:#fff;color:#0f172a;font:800 .78rem inherit;font-family:inherit;cursor:pointer">Activar</button>') +
+      '<button type="button" data-a="x" aria-label="Cerrar" style="flex-shrink:0;width:30px;height:30px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;font-size:.9rem">✕</button>';
+    box.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('button'); if (!a) return;
+      if (a.dataset.a === 'x') {
+        try { localStorage.setItem('nx_push_ask_snooze', String(Date.now() + 12 * 3600 * 1000)); } catch (e2) {}
+        box.remove();
+      } else {
+        requestNotificationPermission();
+      }
+    });
+    document.body.appendChild(box);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show();
+}
 
 // ── Navbar auth state ─────────────────────────────────────────
 (function updateNavbar() {
@@ -66,44 +132,48 @@ OneSignalDeferred.push(async function(OneSignal) {
 // ── Manual notification subscribe ────────────────────────────
 function requestNotificationPermission() {
   if (!('Notification' in window)) {
-    alert('Tu navegador no soporta notificaciones push.');
+    alert('Tu navegador no soporta notificaciones push.\n\nEn iPhone primero agrega la app a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.');
     return;
   }
-  if (Notification.permission === 'granted') {
-    alert('Las notificaciones ya están activadas ✅');
+  if (Notification.permission === 'denied') {
+    var isAndroid = /Android/.test(navigator.userAgent);
+    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    var msg = 'Las notificaciones están bloqueadas.\n\nPara activarlas:\n\n';
+    if (isAndroid) msg += '1. Mantén presionado el ícono de la app → Información de la app\n   (o en Chrome: ⋮ → Configuración → Configuración de sitios)\n2. Notificaciones → Permitir';
+    else if (isIOS) msg += '1. Abre Configuración del iPhone → Notificaciones\n2. Busca NuevaExpress → Permitir notificaciones';
+    else msg += '1. Clic en el candado de la barra de dirección\n2. Notificaciones → Permitir\n3. Recarga la página';
+    alert(msg);
     return;
   }
 
-  function doRequest() {
-    if (window.OneSignal && window.OneSignal.Notifications) {
-      window.OneSignal.Notifications.requestPermission().then(function(accepted) {
-        if (accepted) {
-          alert('¡Notificaciones activadas! ✅ Recibirás avisos de tus pedidos.');
-        } else {
-          alert('Notificaciones rechazadas. Puedes activarlas desde la configuración del navegador.');
-        }
-      }).catch(function(e) {
-        alert('Error: ' + e.message);
-      });
-    } else {
-      // Esperar hasta 5 segundos a que OneSignal cargue
-      var attempts = 0;
-      var interval = setInterval(function() {
-        attempts++;
-        if (window.OneSignal && window.OneSignal.Notifications) {
-          clearInterval(interval);
-          window.OneSignal.Notifications.requestPermission().then(function(accepted) {
-            if (accepted) alert('¡Notificaciones activadas! ✅');
-            else alert('Notificaciones rechazadas.');
-          });
-        } else if (attempts >= 10) {
-          clearInterval(interval);
-          alert('⚠️ No se pudo cargar el servicio de notificaciones.\n\nIntenta:\n1. Desactivar AdBlock para nuevaexpress.com\n2. Hacer Clear site data (F12 → Application → Storage)\n3. Recargar la página');
-        }
-      }, 500);
+  var done = false;
+  var timer = setTimeout(function () {
+    if (done) return;
+    done = true;
+    alert('No se pudo cargar el servicio de notificaciones.\n\nRevisa tu conexión, desactiva bloqueadores de anuncios para nuevaexpress.com y vuelve a intentar.');
+  }, 15000);
+
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  window.OneSignalDeferred.push(async function (OneSignal) {
+    try {
+      if (!OneSignal.Notifications.permission) {
+        await OneSignal.Notifications.requestPermission();
+      }
+      if (!OneSignal.Notifications.permission) {
+        if (done) return; done = true; clearTimeout(timer);
+        alert('No se concedió el permiso. Puedes activarlas luego desde la configuración del navegador.');
+        return;
+      }
+      await nxSyncPush(OneSignal);
+      if (!OneSignal.User.PushSubscription.optedIn) await OneSignal.User.PushSubscription.optIn();
+      if (done) return; done = true; clearTimeout(timer);
+      var b = document.getElementById('nxPushAsk'); if (b) b.remove();
+      alert('¡Notificaciones activadas! ✅ Recibirás avisos aunque la app esté cerrada.');
+    } catch (e) {
+      if (done) return; done = true; clearTimeout(timer);
+      alert('No se pudieron activar: ' + (e && e.message ? e.message : e));
     }
-  }
-  doRequest();
+  });
 }
 
 // ── PWA Install Prompt ────────────────────────────────────────
@@ -538,13 +608,15 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
 })();
 // ── Sistema de actualización de app ─────────────────────────
 (function() {
-  var APP_VERSION = '1.0.16'; // Incrementar en cada deploy importante
+  var APP_VERSION = '1.0.17'; // Incrementar en cada deploy importante
   var stored = localStorage.getItem('nx_app_version');
 
   function forceUpdateFn() {
+    // No desregistrar el service worker: es el de OneSignal y borrarlo
+    // elimina la suscripción push del dispositivo. Solo pedir actualización.
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function(regs) {
-        regs.forEach(function(r){ r.unregister(); });
+        regs.forEach(function(r){ try { r.update(); } catch (e) {} });
       });
     }
     // Limpiar cache del navegador

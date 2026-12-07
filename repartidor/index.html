@@ -197,7 +197,7 @@
 </div>
 
 <script src="../assets/js/app.js?v=202610222210"></script>
-<script src="/assets/js/pwa.js?v=202610251300"></script>
+<script src="/assets/js/pwa.js?v=202612071100"></script>
 <script>
 (function(){var h=window.location.hash;if(h&&h.indexOf('tk=')!==-1){var p=h.substring(1).split('&'),tk='',us='';p.forEach(function(x){if(x.indexOf('tk=')===0)tk=x.substring(3);if(x.indexOf('us=')===0)us=decodeURIComponent(x.substring(3));});if(tk){localStorage.setItem('nuevaexpress_token',tk);if(us)localStorage.setItem('nuevaexpress_user',us);history.replaceState(null,'',window.location.pathname);}}})();
 
@@ -205,17 +205,6 @@ var user = JSON.parse(localStorage.getItem('nuevaexpress_user')||'{}');
 if (!localStorage.getItem('nuevaexpress_token') || user.role !== 'repartidor') window.location.href = '/cliente/login.html';
 document.getElementById('sidebarUser').textContent = user.name || 'Repartidor';
 function getToken(){ return localStorage.getItem('nuevaexpress_token'); }
-
-// Forzar vinculación OneSignal con el uid del repartidor
-if (user.id) {
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  window.OneSignalDeferred.push(function(OneSignal) {
-    OneSignal.login(String(user.id));
-    OneSignal.User.addTag('role', 'repartidor');
-    OneSignal.User.addTag('name', user.name || '');
-    console.log('OneSignal login repartidor uid=' + user.id);
-  });
-}
 
 var allDeliveries = [];
 var filtered = [];

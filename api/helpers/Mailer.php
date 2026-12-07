@@ -14,34 +14,64 @@ class Mailer {
 
     public static $lastError = '';
 
-    private static function send(string $toEmail, string $toName, string $subject, string $htmlBody, string $altBody): bool {
+    private static $conn = null;
+
+    // Una sola conexión SMTP por petición (más rápido cuando se envían varios correos)
+    private static function mailer(): PHPMailer {
+        if (self::$conn instanceof PHPMailer) {
+            self::$conn->clearAllRecipients();
+            self::$conn->clearAttachments();
+            self::$conn->clearReplyTos();
+            self::$conn->clearCustomHeaders();
+            return self::$conn;
+        }
         $mail = new PHPMailer(true);
-        try {
-            $mail->isSMTP();
-            $mail->Host       = 'mail.nuevaexpress.com';
-            $mail->SMTPAuth   = true;
-            $mail->Username   = 'notificaciones@nuevaexpress.com';
-            $mail->Password   = 'Edwinpalma971.';
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
-            $mail->Port       = 465;
-            $mail->CharSet    = 'UTF-8';
+        $mail->isSMTP();
+        $mail->Host          = 'mail.nuevaexpress.com';
+        $mail->SMTPAuth      = true;
+        $mail->Username      = 'notificaciones@nuevaexpress.com';
+        $mail->Password      = 'Edwinpalma971.';
+        $mail->SMTPSecure    = PHPMailer::ENCRYPTION_SMTPS;
+        $mail->Port          = 465;
+        $mail->CharSet       = 'UTF-8';
+        $mail->Encoding      = 'base64';
+        $mail->Timeout       = 12;
+        $mail->SMTPKeepAlive = true;
+        $mail->Hostname      = 'nuevaexpress.com';   // Message-ID con el dominio propio
+        $mail->XMailer       = ' ';                   // no anunciar PHPMailer (reduce spam score)
+        self::$conn = $mail;
+        return $mail;
+    }
 
-            $mail->setFrom('notificaciones@nuevaexpress.com', 'NuevaExpress');
-            $mail->addAddress($toEmail, $toName);
-
-            $mail->isHTML(true);
-            $mail->Subject = $subject;
-            $mail->Body    = $htmlBody;
-            $mail->AltBody = $altBody;
-
-            $mail->send();
-            self::$lastError = '';
-            return true;
-        } catch (Exception $e) {
-            self::$lastError = $mail->ErrorInfo ?: $e->getMessage();
-            error_log('Mailer error: ' . $e->getMessage());
+    private static function send(string $toEmail, string $toName, string $subject, string $htmlBody, string $altBody): bool {
+        $toEmail = trim($toEmail);
+        if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+            self::$lastError = 'Correo inválido: ' . $toEmail;
             return false;
         }
+        for ($attempt = 1; $attempt <= 2; $attempt++) {
+            $mail = self::mailer();
+            try {
+                $mail->setFrom('notificaciones@nuevaexpress.com', 'NuevaExpress');
+                $mail->Sender = 'notificaciones@nuevaexpress.com';
+                $mail->addReplyTo('notificaciones@nuevaexpress.com', 'NuevaExpress');
+                $mail->addAddress($toEmail, $toName);
+                $mail->isHTML(true);
+                $mail->Subject = $subject;
+                $mail->Body    = $htmlBody;
+                $mail->AltBody = trim(html_entity_decode(strip_tags(str_replace(['<br>', '<br/>', '<br />', '</p>'], "\n", $altBody)), ENT_QUOTES, 'UTF-8'));
+                $mail->send();
+                self::$lastError = '';
+                return true;
+            } catch (\Throwable $e) {
+                self::$lastError = $mail->ErrorInfo ?: $e->getMessage();
+                error_log('Mailer error (intento ' . $attempt . ') a ' . $toEmail . ': ' . self::$lastError);
+                // Conexión caída: cerrarla y reintentar una vez con una nueva
+                try { $mail->smtpClose(); } catch (\Throwable $e2) {}
+                self::$conn = null;
+            }
+        }
+        return false;
     }
 
     // ── Plantilla base ────────────────────────────────────────
