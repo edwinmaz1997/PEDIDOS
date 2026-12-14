@@ -295,6 +295,13 @@ try {
             // /orders/unread
             if ($parts[1] === 'unread') { $msgCtrl->unreadCounts(); break; }
 
+            // /orders/route-queue?ids=1,2 (cola del repartidor, sin datos personales)
+            if ($parts[1] === 'route-queue' && $method === 'GET') {
+                require_once __DIR__ . '/controllers/RouteQueueController.php';
+                (new RouteQueueController())->forOrders((string)($_GET['ids'] ?? ''));
+                break;
+            }
+
             // /orders/{id}/messages
             if ($orderId2 && $orderSub === 'messages' && $method === 'GET')  { $msgCtrl->index($orderId2);        break; }
             if ($orderId2 && $orderSub === 'messages' && $method === 'POST') { $msgCtrl->store($orderId2, $body); break; }

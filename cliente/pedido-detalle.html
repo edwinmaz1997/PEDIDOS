@@ -30,6 +30,7 @@
 .fee-row{display:flex;justify-content:space-between;font-size:.85rem;color:var(--muted);margin-bottom:6px}
 .total-final{display:flex;justify-content:space-between;font-weight:700;font-size:1.1rem;border-top:1px solid var(--border);padding-top:10px;margin-top:6px}
 </style>
+<script src="/assets/js/route-queue.js?v=202612141320"></script>
 </head>
 <body style="padding-bottom:60px">
 <div class="dashboard-layout">
@@ -56,6 +57,7 @@
           <div class="detail-card">
             <h3><span class="cx-h-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg></span>Estado del pedido</h3>
             <div class="status-timeline" id="statusTimeline"></div>
+            <div id="rqSlot" data-rq-mode="client"></div>
           </div>
           <div class="detail-card">
             <h3><span class="cx-h-ic o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span>Productos</h3>
@@ -135,6 +137,12 @@ async function init() {
     renderStatus();
     renderItems();
     renderBizInfo();
+    if (window.NxRoute && order.delivery_type === 'delivery' && NxRoute.ACTIVE.indexOf(order.status) >= 0) {
+      var rqs = document.getElementById('rqSlot');
+      rqs.setAttribute('data-rq', order.id);
+      NxRoute.fill();
+      setInterval(function(){ if (!document.hidden) NxRoute.fill(); }, 45000);
+    }
     if (order.business_response) renderResponse();
     document.getElementById('loadingState').style.display = 'none';
     document.getElementById('content').style.display = 'block';

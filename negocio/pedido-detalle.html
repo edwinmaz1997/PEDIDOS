@@ -29,6 +29,7 @@
 .total-final { display:flex; justify-content:space-between; font-weight:700; font-size:1.1rem; border-top:1px solid var(--border); padding-top:10px; margin-top:6px; }
 .status-btn { padding:9px 18px; border-radius:var(--radius-sm); border:none; cursor:pointer; font-family:'Plus Jakarta Sans',system-ui,'Segoe UI',Roboto,sans-serif; font-weight:600; font-size:.85rem; transition:var(--transition); }
 </style>
+<script src="/assets/js/route-queue.js?v=202612141320"></script>
 </head>
 <body>
 <button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
@@ -178,6 +179,7 @@ async function init() {
   renderItems();
   renderClientInfo();
   initTotalEdit();
+  if (window.NxRoute) { NxRoute.fill(); setInterval(function(){ if (!document.hidden) NxRoute.fill(); }, 45000); }
 
   document.getElementById('loadingState').style.display = 'none';
   document.getElementById('content').style.display = 'block';
@@ -377,7 +379,8 @@ function renderClientInfo() {
     var isUrl = addr.startsWith('http');
     var mapsHref = isUrl ? addr : 'https://www.google.com/maps/search/'+encodeURIComponent(addr);
     addrHtml = '<div style="font-size:.85rem;color:var(--muted);margin-top:6px">🛵 Delivery</div>'+
-      (addr ? '<a href="'+mapsHref+'" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;margin-top:4px;padding:6px 12px;background:#e3f2fd;border-radius:20px;color:#1565c0;font-size:.82rem;font-weight:600;text-decoration:none">📍 Ver en mapa</a>' : '');
+      (addr ? '<a href="'+mapsHref+'" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;margin-top:4px;padding:6px 12px;background:#e3f2fd;border-radius:20px;color:#1565c0;font-size:.82rem;font-weight:600;text-decoration:none">📍 Ver en mapa</a>' : '') +
+      (window.NxRoute && NxRoute.ACTIVE.indexOf(order.status) >= 0 ? '<div id="rqSlot" data-rq="'+order.id+'" data-rq-mode="biz"></div>' : '');
   } else if (order.delivery_type === 'dine_in') {
     addrHtml = '<div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;padding:10px 14px;margin-top:8px;font-size:.85rem">🍽️ <strong>Consumo en el negocio</strong><br>👥 '+(order.dine_in_persons||1)+' persona(s) · 🕐 Llegada: <strong>'+esc(order.dine_in_time||'')+'</strong></div>';
   } else {
