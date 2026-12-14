@@ -23,7 +23,6 @@
     var parts = [];
     var km = q[kmKey];
     if (km != null && km > 0) parts.push('~' + (km < 10 ? km.toFixed(1) : Math.round(km)) + ' km de recorrido');
-    if (q.eta_min != null && kmKey === 'km_to_this') parts.push('llegada estimada ' + q.eta_min + '–' + q.eta_max + ' min');
     return parts.join(' · ');
   }
 
@@ -94,17 +93,17 @@
     var ahead = (L.in_route || 0) + (L.waiting || 0);
     if (!ahead) return '';
     var hasWait = L.wait_min != null && L.wait_min >= 5;
-    var busy = hasWait && L.wait_min >= 20;
+    var busy = ahead >= 4;
     var title, sub;
     if (mode === 'biz') {
       title = 'Hay ' + plural(ahead, 'pedido', 'pedidos') + ' en ruta ahora';
       sub = hasWait
-        ? 'Un repartidor podría tomar este pedido en aprox. ' + L.wait_min + '–' + L.wait_max + ' min.'
+        ? 'Puede tardar un poco más en que un repartidor tome este pedido.'
         : 'Hay repartidores disponibles, debería tomarse pronto.';
     } else {
       title = ahead === 1 ? 'Hay 1 pedido en ruta antes del tuyo' : 'Hay ' + ahead + ' pedidos en ruta antes del tuyo';
       sub = hasWait
-        ? 'Tiempo estimado para que un repartidor tome tu pedido: ' + L.wait_min + '–' + L.wait_max + ' min.'
+        ? 'Tu entrega podría demorar un poco más de lo normal. ¡Gracias por tu paciencia!'
         : 'Hay repartidores disponibles, tu pedido se tomará pronto.';
     }
     return '<div class="rq-card' + (busy ? ' busy' : '') + '" role="status" style="margin:0 0 12px">' +
