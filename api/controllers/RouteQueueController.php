@@ -76,6 +76,62 @@ class RouteQueueController {
         Response::success($out);
     }
 
+    // GET /api/orders/route-load — carga actual de repartidores (antes de crear un pedido)
+    public function load(): void {
+        AuthMiddleware::authenticate();
+        $AVG_NEW = 15; // minutos promedio por entrega pendiente de asignar
+
+        // Repartidores con pedidos en ruta y cuánto les falta
+        $rs = $this->db->query("
+            SELECT DISTINCT d.repartidor_id FROM deliveries d JOIN orders o ON o.id = d.order_id
+            WHERE d.repartidor_id IS NOT NULL AND d.status IN ('asignado','recogido')
+              AND o.status NOT IN ('entregado','cancelado')
+        ")->fetchAll(PDO::FETCH_COLUMN);
+        $free = []; $inRoute = 0;
+        foreach ($rs as $rid) {
+            $q = $this->buildQueue((int)$rid);
+            $n = count($q['stops']);
+            $inRoute += $n;
+            $mins = $q['km_total'] !== null ? $q['km_total'] * self::MIN_PER_KM + $n * self::MIN_PER_STOP : $n * $AVG_NEW;
+            $free[] = (float)$mins;
+        }
+
+        // Pedidos aceptados que todavía nadie ha tomado (van antes que uno nuevo)
+        $waiting = (int)$this->db->query("
+            SELECT COUNT(*) FROM deliveries d JOIN orders o ON o.id = d.order_id
+            WHERE d.status = 'disponible' AND d.repartidor_id IS NULL
+              AND o.status NOT IN ('entregado','cancelado')
+        ")->fetchColumn();
+
+        // Repartidores trabajando hoy (tomaron algo en las últimas 4 h) que están libres ahora
+        $onShift = (int)$this->db->query("
+            SELECT COUNT(DISTINCT repartidor_id) FROM deliveries
+            WHERE repartidor_id IS NOT NULL AND assigned_at >= NOW() - INTERVAL 4 HOUR
+        ")->fetchColumn();
+        $idle = max(0, $onShift - count($free));
+        for ($i = 0; $i < $idle; $i++) $free[] = 0.0;
+
+        $wait = null;
+        if ($free) {
+            // Simula: cada pedido en espera lo toma el primer repartidor que se libere
+            sort($free);
+            for ($i = 0; $i < $waiting; $i++) {
+                $free[0] += $AVG_NEW;
+                sort($free);
+            }
+            $wait = (int)round($free[0]);
+        }
+
+        Response::success([
+            'in_route'      => $inRoute,
+            'waiting'       => $waiting,
+            'riders_busy'   => count($rs),
+            'riders_idle'   => $idle,
+            'wait_min'      => $wait,
+            'wait_max'      => $wait !== null ? $wait + 10 : null,
+        ]);
+    }
+
     private function inRouteTotal(): int {
         return (int)$this->db->query("
             SELECT COUNT(*) FROM deliveries d JOIN orders o ON o.id = d.order_id

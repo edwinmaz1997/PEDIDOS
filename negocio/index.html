@@ -170,6 +170,7 @@
   <div style="background:white;border-radius:var(--radius);max-width:560px;width:100%;margin:auto;padding:24px;position:relative;max-height:90vh;overflow-y:auto">
     <button onclick="cerrarModalCrearPedido()" style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--muted)">×</button>
     <h2 style="font-size:1.1rem;font-weight:700;margin:0 0 20px">➕ Crear pedido delivery</h2>
+    <div id="cpLoadSlot"></div>
 
     <!-- Paso 1: Cliente -->
     <div style="margin-bottom:16px">
@@ -736,6 +737,8 @@ document.addEventListener("DOMContentLoaded", function(){
 
 async function abrirModalCrearPedido() {
   cpCart = []; cpCartMap = {}; cpSelectedClient = null; cpCalculatedFee = 0;
+  var cpLs = document.getElementById('cpLoadSlot');
+  if (cpLs && window.NxRoute) { cpLs.innerHTML = ''; NxRoute.fillLoad(cpLs, 'biz'); }
   document.getElementById('cpClientName').value = '';
   document.getElementById('cpClientAddresses').innerHTML = '';
   document.getElementById('cpMapsUrl').value = '';

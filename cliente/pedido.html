@@ -43,6 +43,7 @@
 .success-screen { text-align:center; padding:48px 24px; }
 .success-icon { font-size:3rem; margin-bottom:16px; }
 </style>
+<script src="/assets/js/route-queue.js?v=202612141320"></script>
 </head>
 <body class="cx px">
 <header class="px-top">
@@ -270,6 +271,7 @@
         <div id="feesBreakdown"></div>
         <hr class="cart-divider">
         <div class="cart-total"><span>Total</span><span id="cartTotal">Q0.00</span></div>
+        <div id="rqLoadSlot"></div>
         <button class="px-submit" id="submitBtn" onclick="submitOrder()" disabled>
           Enviar Pedido
         </button>
@@ -1586,7 +1588,18 @@ function updateCart() {
   else if (orderType === 'compras') submitBtn.textContent = 'Solicitar compra';
   else if (deliveryType === 'dine_in') submitBtn.textContent = 'Reservar mesa';
   else submitBtn.textContent = 'Enviar Pedido';
+  nxUpdateLoadSlot();
 }
+
+// Aviso de pedidos en ruta antes de enviar (solo delivery)
+function nxUpdateLoadSlot() {
+  var slot = document.getElementById('rqLoadSlot');
+  if (!slot || !window.NxRoute) return;
+  var isDelivery = deliveryType === 'delivery' && !window._rainMode && !window._maintenanceMode && !window._afterHoursMode;
+  if (!isDelivery) { slot.innerHTML = ''; return; }
+  NxRoute.fillLoad(slot, 'client');
+}
+setInterval(function(){ if (!document.hidden) nxUpdateLoadSlot(); }, 60000);
 
 async function submitOrder() {
   if (window._bizClosed) {

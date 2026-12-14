@@ -80,6 +80,45 @@
     return '<div class="rq-line' + (busy ? ' busy' : '') + '">' + ROUTE + '<span>' + txt + '</span></div>';
   }
 
+  // Aviso antes de crear un pedido: carga actual de repartidores
+  async function fetchLoad() {
+    try {
+      var r = await fetch('/api/orders/route-load', { headers: { Authorization: 'Bearer ' + tok() } });
+      var d = await r.json();
+      return (d && d.success) ? d.data : null;
+    } catch (e) { return null; }
+  }
+
+  function loadCard(L, mode) {
+    if (!L) return '';
+    var ahead = (L.in_route || 0) + (L.waiting || 0);
+    if (!ahead) return '';
+    var hasWait = L.wait_min != null && L.wait_min >= 5;
+    var busy = hasWait && L.wait_min >= 20;
+    var title, sub;
+    if (mode === 'biz') {
+      title = 'Hay ' + plural(ahead, 'pedido', 'pedidos') + ' en ruta ahora';
+      sub = hasWait
+        ? 'Un repartidor podría tomar este pedido en aprox. ' + L.wait_min + '–' + L.wait_max + ' min.'
+        : 'Hay repartidores disponibles, debería tomarse pronto.';
+    } else {
+      title = ahead === 1 ? 'Hay 1 pedido en ruta antes del tuyo' : 'Hay ' + ahead + ' pedidos en ruta antes del tuyo';
+      sub = hasWait
+        ? 'Tiempo estimado para que un repartidor tome tu pedido: ' + L.wait_min + '–' + L.wait_max + ' min.'
+        : 'Hay repartidores disponibles, tu pedido se tomará pronto.';
+    }
+    return '<div class="rq-card' + (busy ? ' busy' : '') + '" role="status" style="margin:0 0 12px">' +
+      '<div class="rq-ic">' + ICON + '</div>' +
+      '<div class="rq-body"><div class="rq-t">' + title + '</div><div class="rq-s">' + sub + '</div></div></div>';
+  }
+
+  var loadCache = { t: 0, d: null };
+  async function fillLoad(el, mode) {
+    if (!el) return;
+    if (Date.now() - loadCache.t > 30000) { loadCache.d = await fetchLoad(); loadCache.t = Date.now(); }
+    el.innerHTML = loadCard(loadCache.d, mode);
+  }
+
   // Rellena los <div data-rq="ID" data-rq-mode="biz|client"> que existan en la página
   async function fill(root) {
     root = root || document;
@@ -119,5 +158,5 @@
   }
   injectCss();
 
-  window.NxRoute = { fill: fill, ACTIVE: ACTIVE, clientCard: clientCard, bizLine: bizLine };
+  window.NxRoute = { fill: fill, fillLoad: fillLoad, ACTIVE: ACTIVE, clientCard: clientCard, bizLine: bizLine };
 })();

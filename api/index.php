@@ -295,6 +295,12 @@ try {
             // /orders/unread
             if ($parts[1] === 'unread') { $msgCtrl->unreadCounts(); break; }
 
+            // /orders/route-load (carga actual de repartidores)
+            if ($parts[1] === 'route-load' && $method === 'GET') {
+                require_once __DIR__ . '/controllers/RouteQueueController.php';
+                (new RouteQueueController())->load();
+                break;
+            }
             // /orders/route-queue?ids=1,2 (cola del repartidor, sin datos personales)
             if ($parts[1] === 'route-queue' && $method === 'GET') {
                 require_once __DIR__ . '/controllers/RouteQueueController.php';
