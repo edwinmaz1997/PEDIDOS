@@ -115,6 +115,19 @@ body.rp .main-content.rp-app{padding-bottom:calc(96px + env(safe-area-inset-bott
 .rp-prep-bar div i{display:block;height:100%;width:0;background:#f59e0b;border-radius:6px}
 .rp-prep-bar b{font-size:.9rem;color:#b45309;min-width:44px;text-align:right}
 .rp-prep-l{font-size:.7rem;color:#92400e;margin-top:3px}
+.rp-more{position:fixed;inset:0;z-index:1200;background:rgba(15,23,42,.45);display:none;align-items:flex-end;justify-content:center}
+.rp-more.open{display:flex}
+.rp-more-sheet{width:100%;max-width:520px;background:#fff;border-radius:24px 24px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));animation:rpUp .2s ease-out}
+@keyframes rpUp{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+.rp-more-grab{width:40px;height:4px;border-radius:4px;background:#e2e8f0;margin:0 auto 14px}
+.rp-more-user{display:flex;align-items:center;gap:12px;padding:4px 4px 14px;border-bottom:1px solid #f1f5f9;margin-bottom:6px}
+.rp-more-user .av{width:42px;height:42px;border-radius:14px;background:#e6f0fc;color:#2563b8;font-weight:800;display:flex;align-items:center;justify-content:center}
+.rp-more-user b{display:block;font-size:.95rem;color:#0f172a}
+.rp-more-user small{font-size:.74rem;color:#94a3b8}
+.rp-more-sheet a,.rp-more-sheet button{width:100%;display:flex;align-items:center;gap:12px;padding:14px 8px;border:0;background:none;border-radius:12px;font:700 .92rem 'Plus Jakarta Sans',system-ui,sans-serif;color:#0f172a;text-decoration:none;cursor:pointer;text-align:left}
+.rp-more-sheet a svg,.rp-more-sheet button svg{width:20px;height:20px;color:#64748b}
+.rp-more-sheet .out{color:#dc2626;margin-top:4px;border-top:1px solid #f1f5f9;border-radius:0}
+.rp-more-sheet .out svg{color:#dc2626}
 </style>
 </head>
 <body>
@@ -153,11 +166,22 @@ body.rp .main-content.rp-app{padding-bottom:calc(96px + env(safe-area-inset-bott
     <span class="rp-tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span>
     <span>Completadas</span>
   </button>
-  <button type="button" onclick="toggleSidebar()">
+  <button type="button" data-tab="mas" onclick="openMore()">
     <span class="rp-tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>
     <span>Más</span>
   </button>
 </nav>
+
+<div class="rp-more" id="rpMore" onclick="if(event.target===this)closeMore()">
+  <div class="rp-more-sheet">
+    <div class="rp-more-grab"></div>
+    <div class="rp-more-user"><div class="av" id="rpMoreAv">R</div><div><b id="rpMoreName">Repartidor</b><small>Repartidor · NuevaExpress</small></div></div>
+    <a href="reportes.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>Mis reportes</a>
+    <a href="perfil.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Mi perfil</a>
+    <button type="button" onclick="closeMore();requestNotificationPermission()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Activar notificaciones</button>
+    <button type="button" class="out" onclick="doLogout()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Cerrar sesión</button>
+  </div>
+</div>
 
 <!-- Detail Modal -->
 <div class="detail-modal" id="detailModal" style="display:none" onclick="closeDetail(event)">
@@ -538,6 +562,14 @@ function renderDoneList() {
   }).join('');
   renderPagination(filtered.length);
 }
+
+function openMore() {
+  var n = user.name || 'Repartidor';
+  document.getElementById('rpMoreName').textContent = n;
+  document.getElementById('rpMoreAv').textContent = n.trim().charAt(0).toUpperCase() || 'R';
+  document.getElementById('rpMore').classList.add('open');
+}
+function closeMore() { document.getElementById('rpMore').classList.remove('open'); }
 
 function setDonePeriod(p) { donePeriod = p; page = 1; render(); }
 
