@@ -39,6 +39,82 @@
 .detail-sheet{background:white;border-radius:20px;width:100%;max-width:520px;max-height:90vh;overflow-y:auto;padding:24px}
 @media(max-width:600px){.detail-modal{align-items:flex-end;padding:0}.detail-sheet{border-radius:20px 20px 0 0;max-height:92vh}}
 .detail-sheet h2{font-size:1.2rem;margin-bottom:4px}
+
+/* ── Panel repartidor tipo app ── */
+body.rp .main-content.rp-app{padding-bottom:calc(96px + env(safe-area-inset-bottom)) !important}
+.rp-tabs{position:fixed;left:0;right:0;bottom:0;z-index:1100;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(255,255,255,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid #e9edf3;padding:6px 6px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px -22px rgba(15,23,42,.5)}
+.rp-tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;font:600 .7rem 'Plus Jakarta Sans',system-ui,sans-serif;color:#94a3b8;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rp-tab-ic{position:relative;width:46px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center;transition:background .2s}
+.rp-tab-ic svg{width:22px;height:22px}
+.rp-tabs button.on{color:#0f172a}
+.rp-tabs button.on .rp-tab-ic{background:#e6f0fc;color:#2563b8}
+.rp-badge{position:absolute;top:-3px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font:800 .62rem/18px 'Plus Jakarta Sans',system-ui,sans-serif;font-style:normal;text-align:center;display:none;box-shadow:0 0 0 2px #fff}
+.rp-badge.blue{background:#2563eb}
+@media(min-width:900px){.rp-tabs{left:260px}}
+.rp-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:4px 2px 12px}
+.rp-head h2{font-size:1.15rem;font-weight:800;letter-spacing:-.02em;margin:0;color:#0f172a}
+.rp-head p{margin:2px 0 0;font-size:.78rem;color:#64748b}
+.rp-group{font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;margin:18px 4px 8px;display:flex;align-items:center;gap:8px}
+.rp-group b{background:#eef2f7;color:#475569;border-radius:999px;padding:1px 8px;font-size:.68rem}
+.rp-card{background:#fff;border:1px solid #edf0f5;border-radius:20px;padding:14px;margin-bottom:12px;box-shadow:0 8px 20px -16px rgba(15,23,42,.45)}
+.rp-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.rp-biz{font-weight:800;font-size:.98rem;color:#0f172a;letter-spacing:-.01em}
+.rp-meta{font-size:.74rem;color:#94a3b8;margin-top:2px}
+.rp-chip{flex-shrink:0;font-size:.68rem;font-weight:800;padding:4px 9px;border-radius:999px;background:#f1f5f9;color:#475569;white-space:nowrap}
+.rp-chip.green{background:#dcfce7;color:#15803d}
+.rp-chip.amber{background:#fef3c7;color:#b45309}
+.rp-chip.blue{background:#e0ecfb;color:#1d4ed8}
+.rp-route{margin:12px 0 0;padding:10px 12px;background:#f8fafc;border-radius:14px;display:grid;grid-template-columns:14px 1fr;column-gap:10px;row-gap:8px;align-items:start}
+.rp-route .dot{width:10px;height:10px;border-radius:50%;margin-top:4px;justify-self:center}
+.rp-route .dot.p{background:#f59e0b}.rp-route .dot.d{background:#4A90D9}
+.rp-route .t{font-size:.82rem;color:#334155;line-height:1.3;min-width:0}
+.rp-route .t small{display:block;font-size:.62rem;font-weight:800;letter-spacing:.07em;color:#94a3b8;text-transform:uppercase}
+.rp-route .t span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.rp-money{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding:0 2px}
+.rp-money small{font-size:.7rem;color:#64748b;font-weight:600}
+.rp-money strong{font-size:1.1rem;font-weight:800;color:#0f172a}
+.rp-money em{font-style:normal;font-size:.74rem;font-weight:700;color:#16a34a;background:#f0fdf4;border-radius:999px;padding:3px 9px}
+.rp-main{width:100%;margin-top:12px;min-height:50px;border:0;border-radius:14px;font:800 .95rem 'Plus Jakarta Sans',system-ui,sans-serif;color:#fff;background:#2563eb;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 10px 20px -12px rgba(37,99,235,.8)}
+.rp-main svg{width:20px;height:20px;flex-shrink:0}
+.rp-main.green{background:#16a34a;box-shadow:0 10px 20px -12px rgba(22,163,74,.8)}
+.rp-main.dark{background:#0f172a;box-shadow:none}
+.rp-main:disabled{background:#e2e8f0;color:#94a3b8;box-shadow:none;cursor:default}
+.rp-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.rp-quick a,.rp-quick button{min-height:42px;border-radius:12px;border:1px solid #e6ebf2;background:#fff;color:#334155;font:700 .76rem 'Plus Jakarta Sans',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;cursor:pointer}
+.rp-quick svg{width:16px;height:16px}
+.rp-quick .off{opacity:.4;pointer-events:none}
+.rp-steps{display:flex;align-items:center;gap:6px;margin-top:10px}
+.rp-steps i{flex:1;height:5px;border-radius:5px;background:#e2e8f0}
+.rp-steps i.on{background:#2563eb}
+.rp-steps-l{display:flex;justify-content:space-between;font-size:.64rem;font-weight:700;color:#94a3b8;margin-top:4px}
+.rp-steps-l b{color:#2563eb}
+.rp-empty{text-align:center;padding:48px 20px;color:#64748b}
+.rp-empty .ic{width:64px;height:64px;border-radius:20px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;color:#94a3b8}
+.rp-empty .ic svg{width:30px;height:30px}
+.rp-empty strong{display:block;color:#0f172a;font-size:.95rem;margin-bottom:4px}
+.rp-empty p{font-size:.8rem;margin:0}
+.rp-seg{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;scrollbar-width:none}
+.rp-seg button{flex-shrink:0;height:34px;padding:0 14px;border-radius:999px;border:1px solid #e6e9ef;background:#fff;color:#475569;font:700 .78rem 'Plus Jakarta Sans',system-ui,sans-serif;cursor:pointer}
+.rp-seg button.on{background:#0f172a;border-color:#0f172a;color:#fff}
+.rp-sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.rp-sum div{background:#fff;border:1px solid #edf0f5;border-radius:16px;padding:12px 14px}
+.rp-sum small{display:block;font-size:.68rem;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em}
+.rp-sum strong{font-size:1.3rem;font-weight:800;color:#0f172a}
+.rp-search{width:100%;height:44px;border-radius:12px;border:1px solid #e6e9ef;padding:0 14px;font:inherit;font-size:.88rem;margin-bottom:10px;box-sizing:border-box;background:#fff}
+.rp-row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #edf0f5;border-radius:16px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.rp-row .ok{width:34px;height:34px;border-radius:11px;background:#dcfce7;color:#16a34a;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.rp-row .ok svg{width:18px;height:18px}
+.rp-row .mid{flex:1;min-width:0}
+.rp-row .mid b{display:block;font-size:.86rem;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-row .mid small{font-size:.72rem;color:#94a3b8}
+.rp-row .fee{font-weight:800;font-size:.86rem;color:#0f172a}
+.rp-prep{margin-top:10px;background:#fefce8;border:1px solid #fde68a;border-radius:12px;padding:9px 12px}
+.rp-prep-t{font-size:.72rem;font-weight:800;color:#854d0e}
+.rp-prep-bar{display:flex;align-items:center;gap:10px;margin-top:5px}
+.rp-prep-bar div{flex:1;height:6px;border-radius:6px;background:#fef3c7;overflow:hidden}
+.rp-prep-bar div i{display:block;height:100%;width:0;background:#f59e0b;border-radius:6px}
+.rp-prep-bar b{font-size:.9rem;color:#b45309;min-width:44px;text-align:right}
+.rp-prep-l{font-size:.7rem;color:#92400e;margin-top:3px}
 </style>
 </head>
 <body>
@@ -58,39 +134,30 @@
     </ul>
   </aside>
 
-  <main class="main-content">
-    <div class="page-header"><h1>🛵 Mis Entregas</h1><p>Pedidos disponibles y asignados a ti</p></div>
-
-    <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px">
-      <div class="stat-card"><div class="stat-label">Disponibles</div><div class="stat-value" id="sAvailable" style="color:var(--accent)">—</div></div>
-      <div class="stat-card"><div class="stat-label">Mis activas</div><div class="stat-value" id="sActive">—</div></div>
-      <div class="stat-card"><div class="stat-label">Completadas hoy</div><div class="stat-value" id="sDone" style="color:var(--green)">—</div></div>
-    </div>
-
-    <!-- Filters -->
-    <div class="filter-bar">
-      <input type="text" id="searchQ" placeholder="🔍 Buscar pedido o negocio..." oninput="applyFilters()" style="flex:1;min-width:160px">
-      <select id="periodoFilter" onchange="applyPeriodo()">
-        <option value="">Todos</option>
-        <option value="hoy">📅 Hoy</option>
-        <option value="semana">📆 Esta semana</option>
-        <option value="mes">🗓️ Este mes</option>
-      </select>
-      <select id="statusFilter" onchange="applyFilters()">
-        <option value="">Todos los estados</option>
-        <option value="disponible">📦 Disponible</option>
-        <option value="asignado">🛵 En camino</option>
-        <option value="recogido">📬 Recogido</option>
-        <option value="entregado">✔ Entregado</option>
-      </select>
-      <button class="btn-filter" onclick="clearFilters()">✕ Limpiar</button>
-      <span id="filterCount" style="font-size:.82rem;color:var(--muted)"></span>
-    </div>
-
-    <div id="deliveriesContainer"><div class="loading-state"><div class="spinner"></div></div></div>
+  <main class="main-content rp-app">
+    <div id="rpView"><div class="loading-state"><div class="spinner"></div></div></div>
     <div class="pagination" id="pagination"></div>
   </main>
 </div>
+
+<nav class="rp-tabs" id="rpTabs" aria-label="Secciones">
+  <button type="button" data-tab="disponibles" onclick="setTab('disponibles')">
+    <span class="rp-tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg><i class="rp-badge" id="tbDisp"></i></span>
+    <span>Disponibles</span>
+  </button>
+  <button type="button" data-tab="activas" onclick="setTab('activas')">
+    <span class="rp-tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l-3-7H8"/><path d="M15 6h2l3 6"/></svg><i class="rp-badge" id="tbAct"></i></span>
+    <span>Activas</span>
+  </button>
+  <button type="button" data-tab="completadas" onclick="setTab('completadas')">
+    <span class="rp-tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span>
+    <span>Completadas</span>
+  </button>
+  <button type="button" onclick="toggleSidebar()">
+    <span class="rp-tab-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>
+    <span>Más</span>
+  </button>
+</nav>
 
 <!-- Detail Modal -->
 <div class="detail-modal" id="detailModal" style="display:none" onclick="closeDetail(event)">
@@ -216,35 +283,51 @@ var sbadge = {disponible:'badge-active',asignado:'badge-delivery',recogido:'badg
 var slabel = {disponible:'📦 Disponible',asignado:'🛵 En camino',recogido:'📬 Recogido',entregado:'✔ Entregado',cancelado:'✕ Cancelado'};
 
 // ── Data loading ──────────────────────────────────────────────
+var availList = [], activeList = [], doneList = [];
+var curTab = null;
+var donePeriod = 'hoy';
+var doneQ = '';
+try { curTab = sessionStorage.getItem('rp_tab'); } catch (e) {}
+
+function localDay(str) {
+  if (!str) return '';
+  var d = new Date(String(str).replace(' ', 'T'));
+  if (isNaN(d)) return String(str).substring(0, 10);
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function todayStr() { return localDay(new Date().toISOString()); }
+
 async function init() {
   try {
     var res = await fetch('/api/deliveries', {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     }).then(function(r){ return r.json(); });
-
     if (!res.success) return;
 
     var data = res.data || {};
-    allDeliveries = [].concat(data.available || [], data.mine || []);
+    var mine = (data.mine || []);
+    allDeliveries = [].concat(data.available || [], mine);
 
-    // Stats
-    document.getElementById('sAvailable').textContent = (data.available||[]).length;
-    document.getElementById('sActive').textContent    = (data.mine||[]).filter(function(d){
-      return d.status !== 'entregado';
-    }).length;
-    var hoy = new Date();
-    var hoyStr = hoy.getFullYear() + '-' + String(hoy.getMonth()+1).padStart(2,'0') + '-' + String(hoy.getDate()).padStart(2,'0');
-    document.getElementById('sDone').textContent = (data.mine||[]).filter(function(d){
-      if (d.status !== 'entregado') return false;
-      var fechaRaw = d.delivered_at || d.updated_at || d.created_at || '';
-      if (!fechaRaw) return false;
-      // Convertir a fecha local
-      var fechaLocal = new Date(fechaRaw.replace(' ', 'T'));
-      var fechaStr = fechaLocal.getFullYear() + '-' + String(fechaLocal.getMonth()+1).padStart(2,'0') + '-' + String(fechaLocal.getDate()).padStart(2,'0');
-      return fechaStr === hoyStr;
-    }).length;
+    // Disponibles: primero las listas para recoger
+    availList = (data.available || []).slice().sort(function(a, b) {
+      var la = a.order_status === 'listo' ? 0 : 1, lb = b.order_status === 'listo' ? 0 : 1;
+      return la - lb || (a.id - b.id);
+    });
+    // Activas: recogidas primero (van en camino), luego por recoger, en el orden en que se tomaron
+    activeList = mine.filter(function(d){ return d.status === 'asignado' || d.status === 'recogido'; })
+      .sort(function(a, b) {
+        var ra = a.status === 'recogido' ? 0 : 1, rb = b.status === 'recogido' ? 0 : 1;
+        return ra - rb || String(a.assigned_at || '').localeCompare(String(b.assigned_at || '')) || (a.id - b.id);
+      });
+    doneList = mine.filter(function(d){ return d.status === 'entregado'; })
+      .sort(function(a, b){ return String(b.delivered_at || b.updated_at || '').localeCompare(String(a.delivered_at || a.updated_at || '')); });
 
-    applyFilters();
+    if (!curTab) curTab = activeList.length ? 'activas' : 'disponibles';
+    updateBadges();
+    // No redibujar mientras escribe en el buscador o revisa otra página del historial
+    var typing = document.activeElement && document.activeElement.id === 'rpSearch';
+    if (!(curTab === 'completadas' && (typing || page > 1) && window._rpRendered)) render();
+    window._rpRendered = true;
 
     // Si viene delivery_id en la URL, abrir el detalle automáticamente
     var urlParams = new URLSearchParams(window.location.search);
@@ -252,72 +335,217 @@ async function init() {
     if (targetId && !window._nxAutoOpened) {
       window._nxAutoOpened = true;
       var exists = allDeliveries.find(function(d){ return d.id == targetId; });
-      if (exists) openDetail(parseInt(targetId));
+      if (exists) {
+        setTab(exists.status === 'disponible' ? 'disponibles' : exists.status === 'entregado' ? 'completadas' : 'activas');
+        openDetail(parseInt(targetId));
+      }
     }
   } catch(e) {
-    document.getElementById('deliveriesContainer').innerHTML = '<div class="empty-state"><p>Error cargando entregas.</p></div>';
+    document.getElementById('rpView').innerHTML = emptyState('alert', 'No se pudieron cargar las entregas', 'Revisa tu conexión. Se reintentará en unos segundos.');
   }
 }
 
-// ── Filters ───────────────────────────────────────────────────
-function applyPeriodo() {
-  document.getElementById('searchQ').value = '';
-  applyFilters();
+function updateBadges() {
+  var listos = availList.filter(function(d){ return d.order_status === 'listo'; }).length;
+  var b1 = document.getElementById('tbDisp'), b2 = document.getElementById('tbAct');
+  b1.textContent = listos || availList.length; b1.style.display = availList.length ? 'block' : 'none';
+  b1.className = 'rp-badge' + (listos ? '' : ' blue');
+  b2.textContent = activeList.length; b2.style.display = activeList.length ? 'block' : 'none';
+  b2.className = 'rp-badge blue';
 }
 
-function applyFilters() {
-  var q       = document.getElementById('searchQ').value.toLowerCase();
-  var periodo = document.getElementById('periodoFilter').value;
-  var status  = document.getElementById('statusFilter').value;
-  var today   = new Date().toISOString().substring(0,10);
-
-  // Week start (Monday)
-  var weekStart = new Date();
-  weekStart.setDate(weekStart.getDate() - weekStart.getDay() + 1);
-  var weekStartStr = weekStart.toISOString().substring(0,10);
-
-  // Month start
-  var monthStart = today.substring(0,8) + '01';
-
-  filtered = allDeliveries.filter(function(d) {
-    var mQ = !q || (d.order_number||'').toLowerCase().includes(q) || (d.business_name||'').toLowerCase().includes(q) || (d.client_name||'').toLowerCase().includes(q);
-    var statusMap = { 'en_camino': 'asignado' };
-    var mappedStatus = statusMap[status] || status;
-    var mS = !status || d.status === mappedStatus;
-    var dDate = (d.created_at||'').substring(0,10);
-    var mP = true;
-    if (periodo === 'hoy')   mP = dDate === today;
-    if (periodo === 'semana') mP = dDate >= weekStartStr;
-    if (periodo === 'mes')    mP = dDate >= monthStart;
-    return mQ && mS && mP;
-  });
-
-  page = 1;
-  var fc = document.getElementById('filterCount');
-  if (fc) fc.textContent = filtered.length + ' entregas';
-  renderList();
+function setTab(t) {
+  curTab = t; page = 1;
+  try { sessionStorage.setItem('rp_tab', t); } catch (e) {}
+  render();
+  window.scrollTo(0, 0);
 }
 
-function clearFilters() {
-  document.getElementById('searchQ').value = '';
-  document.getElementById('periodoFilter').value = '';
-  document.getElementById('statusFilter').value = '';
-  applyFilters();
+// ── Render ────────────────────────────────────────────────────
+var IC = {
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
+  moto: '<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l-3-7H8"/><path d="M15 6h2l3 6"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/>',
+  map: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>'
+};
+function ic(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + IC[k] + '</svg>'; }
+function emptyState(icon, title, msg) {
+  return '<div class="rp-empty"><div class="ic">' + ic(icon) + '</div><strong>' + title + '</strong><p>' + msg + '</p></div>';
+}
+function money(n) { return 'Q' + (parseFloat(n || 0)).toFixed(2); }
+function isPkg(d) { return (d.notes || '').indexOf('ENVÍO DE PAQUETE') !== -1; }
+function mapsHref(addr) {
+  addr = addr || '';
+  if (!addr) return '';
+  return /^https?:\/\//i.test(addr) ? addr : 'https://www.google.com/maps/search/' + encodeURIComponent(addr);
+}
+function ago(str) {
+  if (!str) return '';
+  var t = new Date(String(str).replace(' ', 'T')).getTime();
+  if (isNaN(t)) return '';
+  var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 1) return 'hace un momento';
+  if (m < 60) return 'hace ' + m + ' min';
+  var h = Math.floor(m / 60);
+  return h < 24 ? 'hace ' + h + ' h' : formatDate(str);
 }
 
-// ── Render list ───────────────────────────────────────────────
-function renderList() {
-  var container = document.getElementById('deliveriesContainer');
-  renderPagination(filtered.length);
-
-  if (!filtered.length) {
-    container.innerHTML = '<div class="empty-state"><p>No hay entregas.</p></div>';
-    return;
-  }
-
-  var pageData = filtered.slice((page-1)*perPage, page*perPage);
-  container.innerHTML = pageData.map(renderCard).join('');
+function render() {
+  document.querySelectorAll('#rpTabs button[data-tab]').forEach(function(b){ b.classList.toggle('on', b.dataset.tab === curTab); });
+  var v = document.getElementById('rpView');
+  document.getElementById('pagination').innerHTML = '';
+  if (curTab === 'disponibles') v.innerHTML = viewDisponibles();
+  else if (curTab === 'completadas') v.innerHTML = viewCompletadas();
+  else v.innerHTML = viewActivas();
   startRepartidorTimers();
+}
+
+function routeBlock(d) {
+  var pkg = isPkg(d);
+  var addr = d.delivery_address || '';
+  var addrTxt = !addr ? 'Sin dirección' : /^https?:\/\//i.test(addr) ? 'Ubicación en Google Maps' : addr;
+  return '<div class="rp-route">' +
+    (d.business_type === 'delivery' ? '' :
+      '<i class="dot p"></i><div class="t"><small>' + (pkg ? 'Recoger paquete' : 'Recoger en') + '</small><span>' + esc(pkg ? (d.client_name || 'Cliente') : d.business_name) + '</span></div>') +
+    '<i class="dot d"></i><div class="t"><small>Entregar a</small><span>' + esc(d.client_name || 'Cliente') + ' · ' + esc(addrTxt) + '</span></div>' +
+  '</div>';
+}
+
+function prepBlock(d) {
+  if (d.order_status === 'listo' || ['en_camino','entregado'].indexOf(d.order_status) >= 0) return '';
+  if (!(d.estimated_time && d.preparation_started_at)) return '';
+  return '<div class="rp-prep" id="rtimer-'+d.id+'" data-ts="'+(d.prep_ts||'')+'" data-started="'+esc(d.preparation_started_at)+'" data-mins="'+d.estimated_time+'">' +
+    '<div class="rp-prep-t">El negocio está preparando el pedido</div>' +
+    '<div class="rp-prep-bar"><div><i id="rprog-'+d.id+'"></i></div><b id="rcd-'+d.id+'">--:--</b></div>' +
+    '<div class="rp-prep-l" id="rlbl-'+d.id+'">Calculando...</div>' +
+  '</div>';
+}
+
+function cardDisponible(d) {
+  var listo = d.order_status === 'listo';
+  var chip = listo ? '<span class="rp-chip green">Listo para recoger</span>' : '<span class="rp-chip amber">En preparación</span>';
+  return '<div class="rp-card">' +
+    '<div class="rp-card-top"><div><div class="rp-biz">' + esc(d.business_name) + '</div>' +
+      '<div class="rp-meta">' + esc(d.order_number) + (d.created_at ? ' · ' + ago(d.created_at) : '') + '</div></div>' + chip + '</div>' +
+    routeBlock(d) +
+    '<div class="rp-money"><small>Envío</small><em>' + money(d.delivery_fee) + '</em></div>' +
+    prepBlock(d) +
+    (listo
+      ? '<button class="rp-main" onclick="claimDelivery(' + d.id + ')">' + ic('moto') + 'Tomar entrega</button>'
+      : '<button class="rp-main" disabled>Podrás tomarla cuando esté lista</button>') +
+    '<div class="rp-quick" style="grid-template-columns:1fr"><button onclick="openDetail(' + d.id + ')">' + ic('info') + 'Ver detalles</button></div>' +
+  '</div>';
+}
+
+function cardActiva(d) {
+  var picked = d.status === 'recogido';
+  var total = parseFloat(d.subtotal || 0) + parseFloat(d.delivery_fee || 0);
+  var target = picked ? mapsHref(d.delivery_address) : (d.business_maps_url || mapsHref(d.pickup_address || d.business_name));
+  if (isPkg(d) && !picked) target = '';
+  var phone = picked ? d.client_phone : d.business_phone;
+  var listoChip = !picked ? (d.order_status === 'listo' ? '<span class="rp-chip green">Listo</span>' : '<span class="rp-chip amber">Preparando</span>') : '<span class="rp-chip blue">En camino</span>';
+  return '<div class="rp-card">' +
+    '<div class="rp-card-top"><div><div class="rp-biz">' + esc(picked ? (d.client_name || 'Cliente') : d.business_name) + '</div>' +
+      '<div class="rp-meta">' + esc(d.order_number) + ' · ' + (picked ? 'de ' + esc(d.business_name) : 'para ' + esc(d.client_name || 'cliente')) + '</div></div>' + listoChip + '</div>' +
+    '<div class="rp-steps"><i class="on"></i><i class="' + (picked ? 'on' : '') + '"></i><i></i></div>' +
+    '<div class="rp-steps-l"><span><b>Tomado</b></span><span>' + (picked ? '<b>Recogido</b>' : 'Recogido') + '</span><span>Entregado</span></div>' +
+    routeBlock(d) +
+    '<div class="rp-money"><small>Cobrar al cliente</small><strong>' + money(total) + '</strong></div>' +
+    (!picked ? prepBlock(d) : '') +
+    (picked
+      ? '<button class="rp-main green" onclick="confirmEntregado(' + d.id + ')">' + ic('check') + 'Marcar entregado</button>'
+      : '<button class="rp-main" onclick="updateStatus(' + d.id + ',\'recogido\')">' + ic('box') + 'Ya lo recogí</button>') +
+    '<div class="rp-quick">' +
+      (target ? '<a href="' + esc(target) + '" target="_blank" rel="noopener">' + ic('map') + (picked ? 'Cliente' : 'Negocio') + '</a>' : '<a class="off">' + ic('map') + 'Mapa</a>') +
+      (phone ? '<a href="tel:' + esc(String(phone).replace(/\s/g, '')) + '">' + ic('phone') + 'Llamar</a>' : '<a class="off">' + ic('phone') + 'Llamar</a>') +
+      '<button onclick="openDetail(' + d.id + ')">' + ic('info') + 'Detalles</button>' +
+    '</div>' +
+  '</div>';
+}
+
+function viewDisponibles() {
+  var listos = availList.filter(function(d){ return d.order_status === 'listo'; });
+  var prep = availList.filter(function(d){ return d.order_status !== 'listo'; });
+  var h = '<div class="rp-head"><div><h2>Disponibles</h2><p>' +
+    (availList.length ? availList.length + (availList.length === 1 ? ' pedido sin repartidor' : ' pedidos sin repartidor') : 'Pedidos para tomar') + '</p></div></div>';
+  if (!availList.length) return h + emptyState('box', 'No hay pedidos por tomar', 'Te avisaremos cuando un negocio tenga un pedido listo.');
+  if (listos.length) h += '<div class="rp-group">Listos para recoger <b>' + listos.length + '</b></div>' + listos.map(cardDisponible).join('');
+  if (prep.length) h += '<div class="rp-group">En preparación <b>' + prep.length + '</b></div>' + prep.map(cardDisponible).join('');
+  return h;
+}
+
+function viewActivas() {
+  var picked = activeList.filter(function(d){ return d.status === 'recogido'; });
+  var pend = activeList.filter(function(d){ return d.status === 'asignado'; });
+  var cobrar = activeList.reduce(function(s, d){ return s + parseFloat(d.subtotal || 0) + parseFloat(d.delivery_fee || 0); }, 0);
+  var h = '<div class="rp-head"><div><h2>Activas</h2><p>' +
+    (activeList.length ? activeList.length + (activeList.length === 1 ? ' entrega en curso' : ' entregas en curso') + ' · ' + money(cobrar) + ' por cobrar' : 'Tus entregas en curso') + '</p></div></div>';
+  if (!activeList.length) return h + emptyState('moto', 'No tienes entregas activas', 'Toma un pedido en la pestaña Disponibles.') +
+    (availList.length ? '<button class="rp-main dark" onclick="setTab(\'disponibles\')">Ver ' + availList.length + ' disponibles</button>' : '');
+  if (picked.length) h += '<div class="rp-group">En camino al cliente <b>' + picked.length + '</b></div>' + picked.map(cardActiva).join('');
+  if (pend.length) h += '<div class="rp-group">Por recoger <b>' + pend.length + '</b></div>' + pend.map(cardActiva).join('');
+  return h;
+}
+
+function computeDone() {
+  var today = todayStr();
+  var now = new Date();
+  var wk = new Date(now); wk.setDate(now.getDate() - ((now.getDay() + 6) % 7)); var wkStr = localDay(wk.toISOString());
+  var moStr = today.substring(0, 8) + '01';
+  var q = doneQ.toLowerCase();
+  filtered = doneList.filter(function(d) {
+    var day = localDay(d.delivered_at || d.updated_at || d.created_at);
+    var okP = donePeriod === 'todo' || (donePeriod === 'hoy' ? day === today : donePeriod === 'semana' ? day >= wkStr : day >= moStr);
+    var okQ = !q || (d.order_number || '').toLowerCase().indexOf(q) >= 0 || (d.business_name || '').toLowerCase().indexOf(q) >= 0 || (d.client_name || '').toLowerCase().indexOf(q) >= 0;
+    return okP && okQ;
+  });
+  return filtered.reduce(function(s, d){ return s + parseFloat(d.delivery_fee || 0); }, 0);
+}
+
+function viewCompletadas() {
+  var fees = computeDone();
+  var seg = [['hoy','Hoy'],['semana','Semana'],['mes','Mes'],['todo','Todo']].map(function(p){
+    return '<button class="' + (donePeriod === p[0] ? 'on' : '') + '" onclick="setDonePeriod(\'' + p[0] + '\')">' + p[1] + '</button>';
+  }).join('');
+  setTimeout(renderDoneList, 0);
+  return '<div class="rp-head"><div><h2>Completadas</h2><p>Tu historial de entregas</p></div></div>' +
+    '<div class="rp-seg">' + seg + '</div>' +
+    '<div class="rp-sum"><div><small>Entregas</small><strong id="rpSumN">' + filtered.length + '</strong></div><div><small>En envíos</small><strong id="rpSumQ">' + money(fees) + '</strong></div></div>' +
+    '<input class="rp-search" id="rpSearch" type="search" placeholder="Buscar pedido, negocio o cliente" value="' + esc(doneQ) + '" oninput="doneQ=this.value;page=1;onDoneSearch()">' +
+    '<div id="rpDoneList"></div>';
+}
+
+function onDoneSearch() {
+  var fees = computeDone();
+  var n = document.getElementById('rpSumN'), q = document.getElementById('rpSumQ');
+  if (n) n.textContent = filtered.length;
+  if (q) q.textContent = money(fees);
+  renderDoneList();
+}
+
+function renderDoneList() {
+  var el = document.getElementById('rpDoneList');
+  if (!el) return;
+  if (!filtered.length) { el.innerHTML = emptyState('check', 'Sin entregas en este periodo', 'Las entregas que completes aparecerán aquí.'); document.getElementById('pagination').innerHTML = ''; return; }
+  var pageData = filtered.slice((page-1)*perPage, page*perPage);
+  el.innerHTML = pageData.map(function(d){
+    return '<div class="rp-row" onclick="openDetail(' + d.id + ')"><div class="ok">' + ic('check') + '</div>' +
+      '<div class="mid"><b>' + esc(d.business_name) + ' → ' + esc(d.client_name || 'Cliente') + '</b><small>' + esc(d.order_number) + ' · ' + formatDate(d.delivered_at || d.updated_at || d.created_at) + '</small></div>' +
+      '<div class="fee">' + money(d.delivery_fee) + '</div></div>';
+  }).join('');
+  renderPagination(filtered.length);
+}
+
+function setDonePeriod(p) { donePeriod = p; page = 1; render(); }
+
+function confirmEntregado(id) {
+  var d = allDeliveries.find(function(x){ return x.id == id; });
+  var total = d ? parseFloat(d.subtotal || 0) + parseFloat(d.delivery_fee || 0) : 0;
+  showConfirm('✅', '¿Pedido entregado?', 'Confirma que entregaste el pedido ' + (d ? d.order_number : '') + ' y cobraste ' + money(total) + '.', function(){ updateStatus(id, 'entregado'); });
+  var ok = document.getElementById('confirmOk'); ok.style.background = '#16a34a'; ok.textContent = 'Sí, entregado';
 }
 
 function startRepartidorTimers() {
@@ -352,71 +580,6 @@ function startRepartidorTimers() {
     }
     tick();
   });
-}
-
-function renderCard(d) {
-  var isMine = d.repartidor_id == user.id;
-  var bizAddr = d.pickup_address || d.business_name || '—';
-  var delivAddr = d.delivery_address || '';
-  var delivAddrIsUrl = delivAddr.startsWith('http') || /^-?\d+\.\d+,-?\d+\.\d+$/.test(delivAddr);
-  var delivMapsHref = delivAddrIsUrl && delivAddr.startsWith('http') ? delivAddr : 'https://www.google.com/maps/search/'+encodeURIComponent(delivAddr||'');
-  var delivAddrDisplay = delivAddrIsUrl ? '<a href="'+delivMapsHref+'" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#e3f2fd;border-radius:20px;color:#1565c0;font-size:.78rem;font-weight:600;text-decoration:none">📍 Ver en mapa</a>' : esc(delivAddr||'Sin dirección');
-
-  return '<div class="delivery-card">' +
-    '<div class="delivery-header">' +
-      '<div><div style="font-weight:700;font-size:.95rem">'+esc(d.order_number)+'</div>' +
-        '<div style="font-size:.8rem;color:var(--muted)">'+esc(d.business_name)+(d.created_at?' · '+formatDate(d.created_at):'')+'</div>' +
-      '</div>' +
-      '<span class="badge '+(sbadge[d.status]||'')+'">'+( slabel[d.status]||d.status)+'</span>' +
-    '</div>' +
-
-    '<div class="route-wrap">' +
-      '<div class="route-line"></div>' +
-      '<div class="route-point">' +
-        '<div class="route-dot pickup"></div>' +
-        '<div class="route-info"><div class="route-label">Recoger en</div>' +
-          '<div class="route-name">'+esc(d.business_name)+'</div>' +
-          '<div class="route-addr">'+esc(bizAddr)+'</div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="route-point" style="margin-top:16px">' +
-        '<div class="route-dot dropoff"></div>' +
-        '<div class="route-info"><div class="route-label">Entregar en</div>' +
-          '<div class="route-name">'+esc(d.client_name||'Cliente')+'</div>' +
-          '<div class="route-addr">'+delivAddrDisplay+'</div>' +
-        '</div>' +
-      '</div>' +
-    '</div>' +
-
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' +
-
-    // Timer de preparación para pedidos asignados/recogidos
-    // Timer o indicador de listo
-    (d.order_status === 'listo' ?
-      '<div style="width:100%;margin-bottom:8px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:10px;padding:10px 14px">' +
-        '<div style="font-size:.85rem;font-weight:700;color:#16a34a">✅ Pedido listo para recoger</div>' +
-        '<div style="font-size:.75rem;color:#15803d;margin-top:3px">El negocio ya preparó el pedido — puedes pasar a recogerlo</div>' +
-      '</div>'
-    : ['en_camino','entregado'].includes(d.order_status) ? ''
-    : d.estimated_time && d.preparation_started_at && ['disponible','asignado','recogido'].includes(d.status) ?
-      '<div id="rtimer-'+d.id+'" data-ts="'+d.prep_ts+'" data-started="'+d.preparation_started_at+'" data-mins="'+d.estimated_time+'" style="width:100%;margin-bottom:8px;background:#fefce8;border:1.5px solid #fde047;border-radius:10px;padding:10px 14px">' +
-        '<div style="font-size:.73rem;font-weight:700;color:#854d0e;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px">⏳ El negocio está preparando el pedido</div>' +
-        '<div style="display:flex;align-items:center;gap:10px">' +
-          '<div style="flex:1;background:#fef9c3;border-radius:20px;height:7px;overflow:hidden">' +
-            '<div id="rprog-'+d.id+'" style="height:100%;background:linear-gradient(90deg,#f59e0b,#d97706);border-radius:20px;width:0%"></div>' +
-          '</div>' +
-          '<div id="rcd-'+d.id+'" style="font-size:1rem;font-weight:800;color:#b45309;min-width:52px;text-align:right">--:--</div>' +
-        '</div>' +
-        '<div id="rlbl-'+d.id+'" style="font-size:.73rem;color:#92400e;margin-top:3px">Calculando...</div>' +
-      '</div>'
-    : '') +
-
-      '<button onclick="openDetail('+d.id+')" class="btn-primary" style="padding:8px 16px;font-size:.85rem">Ver detalles</button>' +
-      (!isMine && d.order_status === 'listo' ? '<button onclick="claimDelivery('+d.id+')" class="btn-ghost" style="padding:8px 16px;font-size:.85rem">Tomar entrega</button>' : '') +
-      (isMine && (d.status === 'asignado') ? '<button onclick="updateStatus('+d.id+',\'recogido\')" class="btn-ghost" style="padding:8px 16px;font-size:.85rem">📬 Marcar recogido</button>' : '') +
-      (isMine && d.status === 'recogido' ? '<button onclick="updateStatus('+d.id+',\'entregado\')" class="btn-primary" style="padding:8px 16px;font-size:.85rem;background:var(--green)">✔ Entregado</button>' : '') +
-    '</div>' +
-  '</div>';
 }
 
 // ── Detail modal ──────────────────────────────────────────────
@@ -685,6 +848,7 @@ async function sendRepartidorMessage() {
 
 // ── Actions ───────────────────────────────────────────────────
 function showConfirm(icon, title, msg, onOk) {
+  var okb = document.getElementById('confirmOk'); okb.style.background = 'var(--danger)'; okb.textContent = 'Confirmar';
   document.getElementById('confirmIcon').textContent  = icon;
   document.getElementById('confirmTitle').textContent = title;
   document.getElementById('confirmMsg').textContent   = msg;
@@ -704,6 +868,7 @@ async function releaseDelivery(id) {
   document.getElementById('confirmMsg').textContent   = 'El pedido quedará disponible para otro repartidor. Escribe el motivo:';
   document.getElementById('confirmReason').value      = '';
   document.getElementById('confirmReasonWrap').style.display = 'block';
+  var okr = document.getElementById('confirmOk'); okr.style.background = 'var(--danger)'; okr.textContent = 'Liberar';
   document.getElementById('confirmModal').style.display = 'flex';
 
   document.getElementById('confirmOk').onclick = async function() {
@@ -769,6 +934,7 @@ async function claimDelivery(id) {
       }
       document.getElementById('detailModal').style.display='none';
       document.body.style.overflow='';
+      curTab = 'activas'; try { sessionStorage.setItem('rp_tab','activas'); } catch(e) {}
       init();
     }
     else { APP.toast(res.message||'Error al tomar entrega','error'); init(); }
@@ -801,7 +967,7 @@ function renderPagination(total) {
   html+='<span class="page-info">'+total+'</span>';
   el.innerHTML=html;
 }
-function goPage(p){var pages=Math.ceil(filtered.length/perPage);if(p<1||p>pages)return;page=p;renderList();window.scrollTo(0,0);}
+function goPage(p){var pages=Math.ceil(filtered.length/perPage);if(p<1||p>pages)return;page=p;renderDoneList();window.scrollTo(0,0);}
 
 // ── Utils ─────────────────────────────────────────────────────
 function formatDate(str) {
