@@ -384,6 +384,13 @@ PROMOCIONES:
 5. SISTEMA DE NOTIFICACIONES
 ────────────────────────────────────────────────────────────────────────────────
 
+PUSH PROPIO (api/helpers/WebPush.php, push/sw.js, NXPush en pwa.js):
+  - Web Push estándar, sin terceros. Trabajador en /push/ separado del de OneSignal
+  - Las tablas webpush_subs y webpush_config se crean solas. webpush_config guarda las
+    llaves del sitio (vapid): NO borrarlas, o todos tendrían que volver a suscribirse
+  - PushNotification::send() y sendToMany() envían por los dos sistemas al terminar la respuesta
+  - En admin/diagnostico.html se elige entre aviso doble o uno solo
+
 PUSH (OneSignal):
   - Todos los usuarios se registran con su user_id en OneSignal
   - Tags: role, name

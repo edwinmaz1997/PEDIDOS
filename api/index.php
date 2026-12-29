@@ -108,6 +108,22 @@ try {
             Response::success(['after_hours_mode' => $row ? (bool)(int)$row['value'] : false]);
             break;
 
+        // ── NOTIFICACIONES PROPIAS ────────────────────────────
+        // Se usa $raw: $body viene escapado para HTML y dañaría las direcciones
+        case 'push':
+            $in = json_decode((string)$raw, true); if (!is_array($in)) $in = [];
+            if ($action === 'key' && $method === 'GET') Response::success(['key' => WebPush::publicKey()]);
+            if ($method !== 'POST') Response::error('Método no permitido', 405);
+            if ($action === 'subscribe') {
+                $user = AuthMiddleware::authenticate();
+                if (!WebPush::save((int)$user['id'], $in)) Response::error('Este navegador no es compatible con las notificaciones', 422);
+                Response::success(null, 'Dispositivo registrado');
+            }
+            if ($action === 'unsubscribe') { WebPush::remove($in['endpoint'] ?? ''); Response::success(null); }
+            if ($action === 'renew') { WebPush::renew($in['old'] ?? '', $in); Response::success(null); }
+            Response::notFound();
+            break;
+
         // ── MAINTENANCE MODE (público) ────────────────────────
         case 'maintenance-mode':
             $db = Database::connect();
@@ -563,6 +579,7 @@ try {
                 $out = [];
                 $out['onesignal_key'] = defined('ONESIGNAL_API_KEY') && ONESIGNAL_API_KEY ? ('definida (' . strlen(ONESIGNAL_API_KEY) . ' caracteres)') : 'NO DEFINIDA';
                 $out['smtp'] = Mailer::testConnection();
+                $out['propio'] = WebPush::supported() && WebPush::publicKey() !== ''; $out['canales'] = WebPush::channels(); $own = WebPush::stats();
                 $owners = $db->query("SELECT b.id AS business_id, b.name AS business_name, b.is_active AS biz_active, u.id AS user_id, u.name AS owner_name, u.email, u.is_active AS user_active,
                                         (SELECT MAX(created_at) FROM notifications n WHERE n.user_id = u.id) AS last_notif,
                                         (SELECT COUNT(*) FROM notifications n WHERE n.user_id = u.id AND n.is_read = 0) AS unread
@@ -579,6 +596,7 @@ try {
                     do { $st = curl_multi_exec($mh, $running); if ($running) curl_multi_select($mh, 1); } while ($running && $st == CURLM_OK);
                 }
                 foreach ($owners as $i => &$o) {
+                    $w = $own[(int)$o['user_id']] ?? null; $o['propio'] = $w ? (int)$w['n'] : 0; $o['propio_ok'] = $w['ok'] ?? null; $o['propio_error'] = $w['err'] ?? '';
                     $o['push_total'] = 0; $o['push_activas'] = 0; $o['push_error'] = '';
                     if (!isset($handles[$i])) { $o['push_error'] = 'sin API key'; continue; }
                     $code = curl_getinfo($handles[$i], CURLINFO_HTTP_CODE);
@@ -598,6 +616,12 @@ try {
                 Response::success($out);
                 break;
             }
+            // POST /api/admin/push-canales  { canales: ambos|propio }
+            if ($action === 'push-canales' && $method === 'POST') {
+                AuthMiddleware::requireRole('admin');
+                Response::success(['canales' => WebPush::setChannels((string)($body['canales'] ?? ''))], 'Guardado');
+                break;
+            }
             // POST /api/admin/diag-notif  { user_id }  → envía prueba (campanita + push + correo)
             if ($action === 'diag-notif' && $method === 'POST') {
                 AuthMiddleware::requireRole('admin');
@@ -611,8 +635,9 @@ try {
                        ->execute([$uid, 'test', '🔔 Prueba de notificación', 'Si ves esto, las notificaciones funcionan.', json_encode(['url' => '/'])]);
                     $res['campanita'] = 'ok';
                 } catch (\Throwable $e) { $res['campanita'] = 'error: ' . $e->getMessage(); }
+                try { $res['propio'] = WebPush::send([$uid], '🔔 Prueba NuevaExpress', 'Si ves esto, las notificaciones propias funcionan.', '/'); } catch (\Throwable $e) { $res['propio'] = ['devices' => 0, 'ok' => 0, 'errors' => [$e->getMessage()]]; }
                 $payload = ['app_id' => PushNotification::APP_ID, 'target_channel' => 'push', 'include_aliases' => ['external_id' => [strval($uid)]],
-                            'headings' => ['en' => '🔔 Prueba NuevaExpress'], 'contents' => ['en' => 'Si ves esto, las notificaciones push funcionan.'], 'url' => 'https://nuevaexpress.com/'];
+                            'headings' => ['en' => '🔔 Prueba OneSignal'], 'contents' => ['en' => 'Si ves esto, las notificaciones push funcionan.'], 'url' => 'https://nuevaexpress.com/'];
                 $ch = curl_init('https://api.onesignal.com/notifications');
                 curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($payload), CURLOPT_TIMEOUT => 12, CURLOPT_SSL_VERIFYPEER => false,
                     CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8', 'Authorization: Key ' . (defined('ONESIGNAL_API_KEY') ? ONESIGNAL_API_KEY : ''), 'accept: application/json']]);

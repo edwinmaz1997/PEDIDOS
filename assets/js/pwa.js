@@ -34,6 +34,45 @@ async function nxSyncPush(OneSignal) {
 }
 window.nxSyncPush = nxSyncPush;
 
+// ── Notificaciones propias (no dependen de OneSignal) ─────────
+// Trabajador aparte en /push/, con su propia suscripción. Si OneSignal no carga o falla, estas siguen llegando.
+var NXPush = {
+  active: false,
+  supported: function () { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; },
+  bytes: function (s) { var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, function (c) { return c.charCodeAt(0); }); },
+  reg: async function () {
+    var r = await navigator.serviceWorker.register('/push/sw.js', { scope: '/push/' });
+    if (r.active) return r;
+    var w = r.installing || r.waiting;
+    if (w) await new Promise(function (ok, no) { var t = setTimeout(function () { no(new Error('El servicio de notificaciones tardó demasiado')); }, 10000); w.addEventListener('statechange', function () { if (w.state === 'activated') { clearTimeout(t); ok(); } }); });
+    return r;
+  },
+  // Registra este dispositivo para el usuario que tiene la sesión. No pide permiso: solo actúa si ya se concedió.
+  sync: async function (force) {
+    if (!this.supported() || nxIsImpersonating()) return false;
+    var user = nxCurrentUser(), token = null; try { token = localStorage.getItem('nuevaexpress_token'); } catch (e) {}
+    if (!user.id || !token) {
+      // Sesión cerrada: este dispositivo deja de recibir avisos de esa cuenta
+      var old = await navigator.serviceWorker.getRegistration('/push/'), s0 = old && await old.pushManager.getSubscription();
+      if (s0) { await fetch('/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: s0.endpoint }) }); await s0.unsubscribe(); }
+      return false;
+    }
+    if (Notification.permission !== 'granted') return false;
+    var r = await this.reg(), k = null, s = await r.pushManager.getSubscription(), saved = ''; try { saved = localStorage.getItem('nx_push_propio') || ''; } catch (e) {}
+    if (s && !force && saved.split('|')[0] === String(user.id) && saved.split('|')[1] === s.endpoint.slice(-24) && Date.now() - (+saved.split('|')[2] || 0) < 12 * 3600 * 1000) return this.active = true;
+    k = await fetch('/api/push/key').then(function (x) { return x.json(); }); k = k && k.data && k.data.key; if (!k) throw new Error('El servidor no tiene lista la llave de notificaciones');
+    k = this.bytes(k);
+    if (s && s.options && s.options.applicationServerKey && String(new Uint8Array(s.options.applicationServerKey)) !== String(k)) { await s.unsubscribe(); s = null; }
+    if (!s) s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+    var j = s.toJSON(), x = await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }) });
+    if (!x.ok) throw new Error('No se pudo registrar el dispositivo (' + x.status + ')');
+    try { localStorage.setItem('nx_push_propio', user.id + '|' + s.endpoint.slice(-24) + '|' + Date.now()); } catch (e) {}
+    return this.active = true;
+  }
+};
+window.NXPush = NXPush;
+NXPush.sync().catch(function (e) { console.warn('Notificaciones propias', e); }).then(function () { nxMaybeAskPush(null); });
+
 OneSignalDeferred.push(async function(OneSignal) {
   await OneSignal.init({
     appId: "36b01031-83d9-4f66-bad8-3c32478f9fb2",
@@ -69,6 +108,8 @@ function nxMaybeAskPush(OneSignal) {
   var user = nxCurrentUser();
   if (!user.id || nxIsImpersonating()) return;
   if (!('Notification' in window)) return;
+  if (NXPush.active) return;
+  if (!OneSignal && Notification.permission === 'granted') return;
   var subscribed = false;
   try { subscribed = !!(OneSignal.Notifications.permission && OneSignal.User.PushSubscription.optedIn); } catch (e) {}
   if (subscribed) return;
@@ -146,6 +187,25 @@ function requestNotificationPermission() {
     return;
   }
 
+  // Primero las propias: piden el permiso directo al navegador y no dependen de que cargue OneSignal
+  if (NXPush.supported()) {
+    Notification.requestPermission().then(async function (p) {
+      if (p !== 'granted') { alert('No se concedió el permiso. Puedes activarlas luego desde la configuración del navegador.'); return; }
+      var ok = false, err = null;
+      try { ok = await NXPush.sync(true); } catch (e) { err = e; console.warn('Notificaciones propias', e); }
+      if (ok) {
+        window.OneSignalDeferred.push(function (OneSignal) { return nxSyncPush(OneSignal); });
+        var b = document.getElementById('nxPushAsk'); if (b) b.remove();
+        alert('¡Notificaciones activadas! ✅ Recibirás avisos aunque la app esté cerrada.');
+      } else nxActivateOneSignal(err);
+    });
+    return;
+  }
+  nxActivateOneSignal();
+}
+
+// Activación solo con OneSignal, por si las propias no se pudieron registrar
+function nxActivateOneSignal() {
   var done = false;
   var timer = setTimeout(function () {
     if (done) return;
@@ -608,7 +668,7 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
 })();
 // ── Sistema de actualización de app ─────────────────────────
 (function() {
-  var APP_VERSION = '1.0.17'; // Incrementar en cada deploy importante
+  var APP_VERSION = '1.0.18'; // Incrementar en cada deploy importante
   var stored = localStorage.getItem('nx_app_version');
 
   function forceUpdateFn() {

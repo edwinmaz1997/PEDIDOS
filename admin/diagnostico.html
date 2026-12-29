@@ -66,8 +66,8 @@
     <div class="dg-card" id="sysBox">Revisando…</div>
     <div class="dg-card">
       <div class="dg-wrap"><table class="dg-tbl">
-        <thead><tr><th>Negocio</th><th>Dueño / correo</th><th>Push</th><th>Última campanita</th><th></th></tr></thead>
-        <tbody id="ownersBody"><tr><td colspan="5">Cargando…</td></tr></tbody>
+        <thead><tr><th>Negocio</th><th>Dueño / correo</th><th>Propias</th><th>OneSignal</th><th>Última campanita</th><th></th></tr></thead>
+        <tbody id="ownersBody"><tr><td colspan="6">Cargando…</td></tr></tbody>
       </table></div>
     </div>
   </main>
@@ -78,7 +78,7 @@ var adminUser = JSON.parse(localStorage.getItem('nuevaexpress_user') || '{}');
 if (!localStorage.getItem('nuevaexpress_token') || adminUser.role !== 'admin') window.location.href = 'https://nuevaexpress.com';
 var TK = localStorage.getItem('nuevaexpress_token');
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-function gt(d){ if(!d) return '—'; var x=new Date(d.replace(' ','T')+'Z'); return x.toLocaleString('es-GT',{timeZone:'America/Guatemala'}); }
+function gt(d){ if(!d) return '—'; var x=new Date(d.replace(' ','T')+'-06:00'); return x.toLocaleString('es-GT',{timeZone:'America/Guatemala'}); }
 
 async function load(){
   try {
@@ -89,19 +89,31 @@ async function load(){
     var keyOk = x.onesignal_key.indexOf('NO')!==0;
     document.getElementById('sysBox').innerHTML =
       '<div class="dg-row"><span>📧 Servidor de correo (SMTP)</span><span class="'+(x.smtp.ok?'ok':'bad')+'">'+(x.smtp.ok?'Conecta bien':'FALLA: '+esc(x.smtp.error))+'</span></div>'+
-      '<div class="dg-row"><span>🔔 Llave de OneSignal</span><span class="'+(keyOk?'ok':'bad')+'">'+esc(x.onesignal_key)+'</span></div>';
+      '<div class="dg-row"><span>🔔 Notificaciones propias</span><span class="'+(x.propio?'ok':'bad')+'">'+(x.propio?'Listas':'El servidor no las admite')+'</span></div>'+
+      '<div class="dg-row"><span>🔔 Llave de OneSignal</span><span class="'+(keyOk?'ok':'bad')+'">'+esc(x.onesignal_key)+'</span></div>'+
+      '<div class="dg-row"><label for="canales">¿Cómo enviar cada aviso?</label><select id="canales" onchange="saveCanales(this)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;max-width:100%"><option value="ambos"'+(x.canales!=='propio'?' selected':'')+'>Doble: propias y OneSignal</option><option value="propio"'+(x.canales==='propio'?' selected':'')+'>Una: propias, y OneSignal solo a quien no las tenga</option></select></div>';
     var rows = x.owners.map(function(o){
+      var mine = o.propio>0 ? '<span class="'+(o.propio_error?'warn':'ok')+'">'+o.propio+' dispositivo(s)</span>'+(o.propio_ok?'<br><span style="color:var(--muted)">Última entrega '+gtLocal(o.propio_ok)+'</span>':'')+(o.propio_error?'<br><span class="bad">'+esc(o.propio_error)+'</span>':'') : '<span class="warn">todavía ninguno</span>';
       var push = o.push_error ? '<span class="'+(o.push_error.indexOf('nunca')===0?'warn':'bad')+'">'+esc(o.push_error)+'</span>'
         : (o.push_activas>0 ? '<span class="ok">'+o.push_activas+' dispositivo(s) activo(s)</span>' : '<span class="warn">'+o.push_total+' registrado(s), ninguno activo</span>');
       return '<tr><td><strong>'+esc(o.business_name)+'</strong>'+(o.biz_active==1?'':'<br><span class="warn">inactivo</span>')+'</td>'+
         '<td>'+esc(o.owner_name)+'<br><span style="color:var(--muted)">'+esc(o.email||'sin correo')+'</span></td>'+
-        '<td>'+push+'</td><td>'+gt(o.last_notif)+'<br><span style="color:var(--muted)">'+o.unread+' sin leer</span></td>'+
+        '<td>'+mine+'</td><td>'+push+'</td><td>'+gt(o.last_notif)+'<br><span style="color:var(--muted)">'+o.unread+' sin leer</span></td>'+
         '<td><button class="dg-btn" onclick="testUser('+o.user_id+',this)">Enviar prueba</button><div class="dg-res" id="res'+o.user_id+'"></div></td></tr>';
     }).join('');
-    document.getElementById('ownersBody').innerHTML = rows || '<tr><td colspan="5">No hay negocios</td></tr>';
+    document.getElementById('ownersBody').innerHTML = rows || '<tr><td colspan="6">No hay negocios</td></tr>';
   } catch(e) {
     document.getElementById('sysBox').innerHTML = '<span class="bad">Error: '+esc(e.message)+'</span>';
   }
+}
+
+// Esta hora ya viene en hora de Guatemala
+function gtLocal(d){ var p=String(d).split(/[- :]/); return p[2]+'/'+p[1]+' '+p[3]+':'+p[4]; }
+async function saveCanales(s){
+  s.disabled = true;
+  try { var r = await fetch('/api/admin/push-canales',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+TK},body:JSON.stringify({canales:s.value})}); var d = await r.json(); if(!d.success) throw new Error(d.message); APP.toast('Guardado'); }
+  catch(e){ APP.toast('No se guardó: '+e.message,'error'); }
+  s.disabled = false;
 }
 
 async function testUser(id, btn){
@@ -112,9 +124,10 @@ async function testUser(id, btn){
     var d = await r.json();
     if(!d.success) throw new Error(d.message||'Error');
     var x = d.data, pr = {}; try{ pr = JSON.parse(x.push_resp); }catch(e){}
-    var pushTxt = x.push_http==200 && pr.id ? '✅ push enviado' : ('❌ push: '+(pr.errors?JSON.stringify(pr.errors):('HTTP '+x.push_http)));
-    if (x.push_http==200 && !pr.id) pushTxt = '⚠️ push: sin dispositivos suscritos';
-    box.innerHTML = '🔔 campanita: '+esc(x.campanita)+'\n'+esc(pushTxt)+'\n📧 '+esc(x.email);
+    var ow = x.propio||{}, ownTxt = !ow.devices ? '⚠️ propias: todavía no tiene dispositivos' : (ow.ok ? '✅ propias: enviada a '+ow.ok+' de '+ow.devices : '❌ propias: '+(ow.errors||[]).join('; '));
+    var pushTxt = x.push_http==200 && pr.id ? '✅ OneSignal: enviada' : ('❌ OneSignal: '+(pr.errors?JSON.stringify(pr.errors):('HTTP '+x.push_http)));
+    if (x.push_http==200 && !pr.id) pushTxt = '⚠️ OneSignal: sin dispositivos suscritos';
+    box.innerHTML = '🔔 campanita: '+esc(x.campanita)+'\n'+esc(ownTxt)+'\n'+esc(pushTxt)+'\n📧 '+esc(x.email);
   } catch(e) { box.textContent = 'Error: '+e.message; }
   btn.disabled = false; btn.textContent = 'Enviar prueba';
 }

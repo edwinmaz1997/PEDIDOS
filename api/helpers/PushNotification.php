@@ -1,7 +1,9 @@
 <?php
 // ============================================================
-// OneSignal Push Notification Helper
+// Push Notification Helper: notificaciones propias (WebPush) + OneSignal
 // ============================================================
+require_once __DIR__ . '/WebPush.php';
+
 class PushNotification {
 
     const APP_ID  = '36b01031-83d9-4f66-bad8-3c32478f9fb2';
@@ -12,7 +14,7 @@ class PushNotification {
      */
     public static function send(int $userId, string $title, string $message, string $url = '/'): void {
         if ($userId <= 0) return;
-        self::dispatch([strval($userId)], $title, $message, $url);
+        self::queue([strval($userId)], $title, $message, $url);
     }
 
     /**
@@ -21,9 +23,26 @@ class PushNotification {
     public static function sendToMany(array $userIds, string $title, string $message, string $url = '/'): void {
         $ids = array_values(array_unique(array_filter(array_map('strval', $userIds), function ($v) { return $v !== '' && $v !== '0'; })));
         if (empty($ids)) return;
-        // OneSignal acepta hasta 2000 alias por envío
-        foreach (array_chunk($ids, 2000) as $chunk) {
-            self::dispatch($chunk, $title, $message, $url);
+        self::queue($ids, $title, $message, $url);
+    }
+
+    // Los envíos salen al terminar la respuesta, para que la app no espere. Así, si un sistema tarda o falla, no afecta al otro ni al pedido.
+    private static $queue = null;
+    private static function queue(array $ids, string $title, string $message, string $url): void {
+        if (self::$queue === null) { self::$queue = []; register_shutdown_function([self::class, 'flush']); }
+        self::$queue[] = [$ids, $title, $message, $url];
+    }
+    public static function flush(): void {
+        $q = self::$queue ?: []; self::$queue = []; if (!$q) return;
+        ignore_user_abort(true); @set_time_limit(120);
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
+        foreach ($q as $x) { try { WebPush::send($x[0], $x[1], $x[2], $x[3]); } catch (\Throwable $e) { error_log('WebPush: ' . $e->getMessage()); } }
+        $mode = WebPush::channels();
+        foreach ($q as $x) {
+            $ids = $x[0];
+            if ($mode === 'propio') { try { $ids = array_values(array_diff($ids, array_map('strval', WebPush::usersWithDevice($ids)))); } catch (\Throwable $e) {} }
+            // OneSignal acepta hasta 2000 alias por envío
+            foreach (array_chunk($ids, 2000) as $chunk) { try { self::dispatch($chunk, $x[1], $x[2], $x[3]); } catch (\Throwable $e) { error_log('OneSignal: ' . $e->getMessage()); } }
         }
     }
 
