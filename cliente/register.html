@@ -378,6 +378,21 @@ async function doVerify() {
     const rData = await rRes.json();
     if (!rData.success) { showError('errorMsg2', rData.message || 'Error al crear cuenta'); return; }
 
+    // Repartidor: queda en espera de aprobación, todavía sin sesión
+    if (rData.data && rData.data.pending) {
+      document.getElementById('step2').style.display = 'none';
+      document.getElementById('step3').style.display = 'block';
+      document.getElementById('dot2').className = 'step-dot done';
+      document.getElementById('line2').className = 'step-line done';
+      document.getElementById('dot3').className = 'step-dot done';
+      document.querySelector('#step3 h1').textContent = 'Solicitud enviada';
+      document.querySelector('#step3 .a-head p').textContent = 'Revisaremos tus datos. Te avisaremos por correo cuando puedas entrar como repartidor.';
+      window._redirectUrl = '/';
+      document.getElementById('step3ContinueBtn').textContent = 'Volver al inicio';
+      document.getElementById('step3ContinueBtn').style.display = 'block';
+      return;
+    }
+
     // Éxito
     localStorage.setItem('nuevaexpress_token', rData.data.token);
     localStorage.setItem('nuevaexpress_user', JSON.stringify(rData.data.user));

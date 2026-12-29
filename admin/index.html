@@ -218,7 +218,7 @@ async function doReset() {
   btn.textContent = 'Confirmar y limpiar'; btn.disabled = false;
 }
 loadDashboard();
-setInterval(loadDashboard, 30000);
+setInterval(function(){ if (!document.hidden) loadDashboard(); }, 30000);
 
 // ── MODOS: LLUVIA Y MANTENIMIENTO ────────────────────────
 var MODES = {

@@ -323,12 +323,14 @@ function todayStr() { return localDay(new Date().toISOString()); }
 
 async function init() {
   try {
-    var res = await fetch('/api/deliveries', {
+    var res = await fetch('/api/deliveries?v=' + (window._rpV || '') + (window._rpTodo ? '&todo=1' : ''), {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     }).then(function(r){ return r.json(); });
     if (!res.success) return;
 
     var data = res.data || {};
+    if (data.unchanged) data = window._rpData || {}; // nada cambió: se usa lo que ya está
+    else { window._rpData = data; window._rpV = data.version || ''; }
     var mine = (data.mine || []);
     allDeliveries = [].concat(data.available || [], mine);
 
@@ -571,7 +573,7 @@ function openMore() {
 }
 function closeMore() { document.getElementById('rpMore').classList.remove('open'); }
 
-function setDonePeriod(p) { donePeriod = p; page = 1; render(); }
+function setDonePeriod(p) { donePeriod = p; page = 1; render(); if (p === 'todo' && !window._rpTodo) { window._rpTodo = true; init(); } } // el historial completo se pide solo aquí
 
 function confirmEntregado(id) {
   var d = allDeliveries.find(function(x){ return x.id == id; });
@@ -1064,7 +1066,8 @@ function doLogout(){localStorage.clear();window.location.href='/cliente/login.ht
 function toggleSidebar(){var s=document.querySelector('.sidebar');var o=document.getElementById('sidebarOverlay');if(s)s.classList.toggle('open');if(o)o.classList.toggle('open');}
 
 init();
-setInterval(init, 10000);
+setInterval(function(){ if (!document.hidden) init(); }, 10000);
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) init(); });
 // Llegó un aviso: actualizar las entregas sin esperar
 window.addEventListener('nx:aviso', function(){ init(); });
 </script>

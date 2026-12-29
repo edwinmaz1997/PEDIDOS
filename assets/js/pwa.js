@@ -499,7 +499,7 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
     var n = Math.floor(s / 86400); return n === 1 ? 'Ayer' : 'Hace ' + n + ' días';
   }
   function getUrl(n) { try { var d = n.data ? (typeof n.data === 'string' ? JSON.parse(n.data) : n.data) : {}; return typeof d.url === 'string' && /^\/(?!\/)/.test(d.url) ? d.url : null; } catch (e) { return null; } }
-  var KIND = { new_order: ['bag', 'am'], new_delivery: ['bike', 'am'], order_ready: ['box', 'gr'], order_update: ['box', 'bl'], new_message: ['chat', 'bl'], promotion: ['tag', 'vi'], total_updated: ['wallet', 'gr'], admin_aviso: ['megaphone', 'vi'], anuncio: ['megaphone', 'vi'], order_cancelled: ['ban', 'rd'], reminder_accept: ['clock', 'am'] };
+  var KIND = { new_order: ['bag', 'am'], new_delivery: ['bike', 'am'], order_ready: ['box', 'gr'], order_update: ['box', 'bl'], new_message: ['chat', 'bl'], promotion: ['tag', 'vi'], total_updated: ['wallet', 'gr'], admin_aviso: ['megaphone', 'vi'], anuncio: ['megaphone', 'vi'], order_cancelled: ['ban', 'rd'], reminder_accept: ['clock', 'am'], new_rider: ['bike', 'vi'] };
   function kind(n) { return KIND[n.type] || ['bell', 'bl']; }
 
   // ── Sonido ──
@@ -635,7 +635,7 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
   }
   function start() {
     initBell(); if (!getToken()) { appBadge(0); return; }
-    load(); setInterval(load, 10000);
+    load(); setInterval(function () { if (!document.hidden) load(); }, 10000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
     // La notificación llegó a este dispositivo: se consulta de inmediato, sin esperar los 10 segundos
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'NX_PUSH') load(); });
@@ -667,7 +667,7 @@ function nxToast(m, bad) {
 }
 // ── Sistema de actualización de app ─────────────────────────
 (function() {
-  var APP_VERSION = '1.0.20'; // Incrementar en cada deploy importante
+  var APP_VERSION = '1.0.21'; // Incrementar en cada deploy importante
   var stored = localStorage.getItem('nx_app_version');
 
   function forceUpdateFn() {

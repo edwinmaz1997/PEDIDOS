@@ -123,9 +123,14 @@ class AuthController {
 
         // Insert user
         $hash = Security::hashPassword($password);
-        $stmt = $this->db->prepare("INSERT INTO users (role_id, name, email, phone, address, google_maps_url, password_hash) VALUES (?,?,?,?,?,?,?)");
-        $stmt->execute([$roleRow['id'], $name, $email, $phone ?: null, $address, $mapsUrl ?: null, $hash]);
+        $stmt = $this->db->prepare("INSERT INTO users (role_id, name, email, phone, address, google_maps_url, password_hash, is_active) VALUES (?,?,?,?,?,?,?,?)");
+        $pending = $role === 'repartidor'; // el administrador debe aprobarlo antes de que pueda entrar
+        $stmt->execute([$roleRow['id'], $name, $email, $phone ?: null, $address, $mapsUrl ?: null, $hash, $pending ? 0 : 1]);
         $userId = $this->db->lastInsertId();
+        if ($pending) {
+            $this->notifyNewRider($name, $phone, $email);
+            Response::success(['pending' => true], 'Solicitud enviada. Te avisaremos por correo cuando sea aprobada.', 201);
+        }
 
         // Create session
         $token = $this->createSession($userId);
@@ -174,6 +179,7 @@ class AuthController {
             Response::error('Credenciales incorrectas', 401);
         }
         Security::clearRate($acctKey, 'login-acct');
+        if (!$user['is_active'] && $user['role'] === 'repartidor' && empty($user['last_login'])) Response::forbidden('Tu solicitud de repartidor está en revisión. Te avisaremos por correo cuando sea aprobada.');
         if (!$user['is_active']) Response::forbidden('Cuenta desactivada. Contacta soporte.');
 
         // Update last login
@@ -211,6 +217,18 @@ class AuthController {
         $user = AuthMiddleware::authenticate();
         unset($user['password_hash']);
         Response::success($user);
+    }
+
+    // Avisa a los administradores: campanita, notificación y correo
+    private function notifyNewRider(string $name, string $phone, string $email): void {
+        try {
+            $url = '/admin/usuarios.html?pendientes=1'; $title = '🛵 Repartidor por aprobar'; $msg = $name . ($phone !== '' ? ", {$phone}" : '') . ' quiere ser repartidor. Revísalo y apruébalo.';
+            $admins = $this->db->query("SELECT id, name, email FROM users WHERE role_id = 1 AND is_active = 1")->fetchAll();
+            $ins = $this->db->prepare("INSERT INTO notifications (user_id, type, title, message, data) VALUES (?,?,?,?,?)");
+            foreach ($admins as $a) $ins->execute([$a['id'], 'new_rider', $title, $msg, json_encode(['url' => $url])]);
+            PushNotification::sendToMany(array_column($admins, 'id'), $title, $msg, $url);
+            foreach ($admins as $a) if (!empty($a['email'])) Mailer::sendGeneric($a['email'], $a['name'], '🛵 Repartidor por aprobar — NuevaExpress', '<p><strong>' . htmlspecialchars($name) . '</strong> se registró como repartidor.</p><p>Teléfono: ' . htmlspecialchars($phone ?: 'no indicó') . '<br>Correo: ' . htmlspecialchars($email) . '</p><p><a href="https://nuevaexpress.com' . $url . '">Revisar solicitud</a></p>');
+        } catch (\Throwable $e) { error_log('notifyNewRider: ' . $e->getMessage()); }
     }
 
     // --------------------------------------------------------

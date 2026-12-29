@@ -25,8 +25,11 @@ class AuthMiddleware {
         if (!$user['is_active']) Response::forbidden('Cuenta desactivada');
 
         // Sesión deslizante: se renueva con cada uso; vence tras 60 días sin entrar
-        $db->prepare("UPDATE user_sessions SET expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND) WHERE token = ?")
-           ->execute([max((int)SESSION_LIFETIME, 60 * 86400), $token]);
+        // Se guarda como máximo una vez al día, no en cada solicitud
+        $life = max((int)SESSION_LIFETIME, 60 * 86400);
+        if (!$user['expires_at'] || strtotime($user['expires_at']) < time() + $life - 86400) {
+            $db->prepare("UPDATE user_sessions SET expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND) WHERE token = ?")->execute([$life, $token]);
+        }
 
         return $user;
     }

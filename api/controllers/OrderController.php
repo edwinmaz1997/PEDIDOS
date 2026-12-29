@@ -45,6 +45,15 @@ class OrderController {
         }
 
         if ($status) { $sql .= " AND o.status = ?"; $params[] = $status; }
+        // Panel del negocio: solo lo reciente y lo que sigue abierto
+        $days = max(0, min(3650, (int)($_GET['days'] ?? 0)));
+        if ($days) { $sql .= " AND (o.created_at >= NOW() - INTERVAL $days DAY OR o.status NOT IN ('entregado','cancelado'))"; }
+        // Si nada cambió desde la última consulta, no se arma ni se descarga la lista
+        $version = '';
+        if ($fetchAll && isset($_GET['v'])) {
+            $version = $this->listVersion(substr($sql, strpos($sql, 'FROM orders o')), $params);
+            if ($version !== '' && hash_equals($version, (string)$_GET['v'])) Response::success(['orders' => null, 'unchanged' => true, 'version' => $version]);
+        }
         $sql .= " ORDER BY o.created_at DESC";
         if (!$fetchAll) {
             $sql .= " LIMIT ? OFFSET ?";
@@ -56,8 +65,9 @@ class OrderController {
         $stmt->execute($params);
         $orders = $stmt->fetchAll();
 
+        $items = $this->itemsFor(array_column($orders, 'id'));
         foreach ($orders as &$order) {
-            $order['items'] = $this->getItems($order['id']);
+            $order['items'] = $items[$order['id']] ?? [];
             // client_total = lo que paga el cliente (sin service_fee)
             $order['client_total'] = (float)$order['subtotal'] + (float)$order['delivery_fee'];
             if ($user['role'] === 'negocio') {
@@ -70,7 +80,7 @@ class OrderController {
             }
         }
 
-        Response::success(['orders' => $orders]);
+        Response::success(['orders' => $orders, 'version' => $version]);
     }
 
     // GET /api/orders/{id}
@@ -645,6 +655,28 @@ class OrderController {
         $biz = $stmt->fetch();
         if (!$biz) Response::error('No tienes un negocio registrado', 403);
         return $biz;
+    }
+
+    // Productos de muchos pedidos en una sola consulta
+    private function itemsFor(array $ids): array {
+        $r = [];
+        foreach (array_chunk($ids, 1000) as $c) {
+            $st = $this->db->prepare('SELECT * FROM order_items WHERE order_id IN (' . implode(',', array_fill(0, count($c), '?')) . ') ORDER BY id');
+            $st->execute($c);
+            foreach ($st->fetchAll() as $i) $r[$i['order_id']][] = $i;
+        }
+        return $r;
+    }
+
+    // Huella de la lista: cambia si entra un pedido o cambia su estado, montos, tiempos o productos
+    private function listVersion(string $from, array $params): string {
+        try {
+            $a = $this->db->prepare("SELECT COUNT(*) n, MAX(o.id) m, SUM(CRC32(CONCAT_WS('|', o.id, o.status, o.subtotal, o.delivery_fee, o.total, o.estimated_time, o.preparation_started_at, o.notes, o.business_response, o.delivery_address))) h $from");
+            $a->execute($params); $x = $a->fetch(PDO::FETCH_NUM);
+            $b = $this->db->prepare("SELECT MAX(i.id), COUNT(i.id) FROM order_items i WHERE i.order_id IN (SELECT o.id $from)");
+            $b->execute($params);
+            return md5(implode(',', $x) . '/' . implode(',', $b->fetch(PDO::FETCH_NUM)));
+        } catch (\Throwable $e) { error_log('listVersion: ' . $e->getMessage()); return ''; }
     }
 
     private function getItems(int $orderId): array {

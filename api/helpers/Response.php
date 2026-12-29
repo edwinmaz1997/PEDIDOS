@@ -8,7 +8,14 @@ class Response {
     public static function json($data, $code = 200) {
         http_response_code($code);
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $out = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // Consultas repetidas: si nada cambió, el navegador usa lo que ya tiene y no se descarga otra vez
+        if ($code === 200 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && strlen((string)$out) > 2048) {
+            $tag = md5($out);
+            header('ETag: W/"' . $tag . '"'); header('Cache-Control: private, no-cache'); header('Vary: Authorization');
+            if (strpos($_SERVER['HTTP_IF_NONE_MATCH'] ?? '', $tag) !== false) { http_response_code(304); exit; }
+        }
+        echo $out;
         exit;
     }
 

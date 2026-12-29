@@ -68,7 +68,7 @@ class UserController {
         $u = $stmt->fetch();
         if (!$u) Response::notFound('Usuario no encontrado');
         $newStatus = $u['is_active'] ? 0 : 1;
-        $this->db->prepare("UPDATE users SET is_active = ? WHERE id = ?")->execute([$newStatus, $id]);
+        $this->db->prepare("UPDATE users SET is_active = ?" . ($newStatus ? '' : ', last_login = COALESCE(last_login, NOW())') . " WHERE id = ?")->execute([$newStatus, $id]);
         if (!$newStatus) $this->db->prepare("DELETE FROM user_sessions WHERE user_id = ?")->execute([$id]);
         Response::success(['is_active' => $newStatus], $newStatus ? 'Usuario activado' : 'Usuario desactivado');
     }
@@ -76,16 +76,19 @@ class UserController {
     // PUT /api/admin/users/{id}
     public function adminUpdate($id, $body) {
         AuthMiddleware::requireRole('admin');
-        $stmt = $this->db->prepare("SELECT id FROM users WHERE id = ?");
+        $stmt = $this->db->prepare("SELECT id, name, email, role_id, is_active, last_login FROM users WHERE id = ?");
         $stmt->execute([$id]);
-        if (!$stmt->fetch()) Response::notFound('Usuario no encontrado');
+        $before = $stmt->fetch();
+        if (!$before) Response::notFound('Usuario no encontrado');
 
         $sets = []; $params = [];
 
         if (!empty($body['name']))    { $sets[] = 'name = ?';     $params[] = Security::sanitize($body['name']); }
         if (isset($body['phone']))    { $sets[] = 'phone = ?';    $params[] = Security::sanitize($body['phone']); }
         if (isset($body['role_id']))  { $sets[] = 'role_id = ?';  $params[] = (int)$body['role_id']; }
-        if (isset($body['is_active'])){ $sets[] = 'is_active = ?'; $params[] = (int)$body['is_active']; }
+        if (isset($body['is_active'])){ $sets[] = 'is_active = ?'; $params[] = (int)$body['is_active'];
+            // Desactivar a alguien que ya estaba aprobado no lo regresa a la lista de solicitudes
+            if (!$body['is_active'] && (int)$before['is_active']) $sets[] = 'last_login = COALESCE(last_login, NOW())'; }
         if (!empty($body['password'])) {
             $sets[]   = 'password_hash = ?';
             $params[] = Security::hashPassword($body['password']);
@@ -98,6 +101,11 @@ class UserController {
         // If deactivated, kill sessions
         if (isset($body['is_active']) && !$body['is_active']) {
             $this->db->prepare("DELETE FROM user_sessions WHERE user_id = ?")->execute([$id]);
+        }
+
+        // Repartidor recién aprobado: se le avisa por correo, porque todavía no ha podido entrar
+        if (!empty($body['is_active']) && !(int)$before['is_active'] && (int)$before['role_id'] === 4 && empty($before['last_login']) && !empty($before['email'])) {
+            Mailer::sendGeneric($before['email'], $before['name'], '✅ Ya puedes repartir con NuevaExpress', '<p>Hola <strong>' . htmlspecialchars($before['name']) . '</strong>,</p><p>Tu cuenta de repartidor fue aprobada. Entra con tu correo y contraseña, y activa las notificaciones para enterarte de cada pedido.</p><p><a href="https://nuevaexpress.com/cliente/login.html">Entrar</a></p>');
         }
 
         Response::success(null, 'Usuario actualizado');

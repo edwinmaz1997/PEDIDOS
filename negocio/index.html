@@ -365,6 +365,30 @@ const nextStatus   = { aceptado:'en_preparacion', en_preparacion:'listo', listo:
 const nextLabel    = { aceptado:'Iniciar preparación', en_preparacion:'Marcar listo', listo:'Marcar entregado' };
 
 var allOrders = [];
+// Pedidos del negocio en memoria. Se consulta una sola vez para todas las pestañas y contadores,
+// y el servidor solo manda la lista cuando algo cambió.
+var ORD = { list: [], v: '', days: 45, ready: false };
+async function syncOrders() {
+  var res = await fetch('/api/orders?all=1' + (ORD.days ? '&days=' + ORD.days : '') + '&v=' + ORD.v, { headers: { Authorization: 'Bearer ' + localStorage.getItem('nuevaexpress_token') } });
+  var data = await res.json();
+  if (!data.success) throw new Error(data.message || 'Error');
+  if (data.data.unchanged) return false;
+  ORD.list = data.data.orders || []; ORD.v = data.data.version || ''; ORD.ready = true;
+  return true;
+}
+function ordersFor(status) { return status ? ORD.list.filter(function(o){ return o.status === status; }) : ORD.list.slice(); }
+async function loadOlder(btn) {
+  btn.disabled = true; btn.textContent = 'Cargando…'; ORD.days = 0; ORD.v = '';
+  try { await syncOrders(); showOrders(true); } catch (e) { ORD.days = 45; ORD.v = ''; btn.disabled = false; btn.textContent = 'No se pudo cargar. Intentar de nuevo'; }
+}
+// Vuelve a mostrar la pestaña actual. keep: conserva página y búsqueda
+function showOrders(keep) {
+  allOrders = window._hoyTab ? ORD.list.filter(function(o){ return o.status === 'entregado' && isSameDay(o.updated_at || o.created_at); }) : ordersFor(currentStatus);
+  var p = page; applySearch();
+  if (keep) { page = Math.min(p, Math.max(1, Math.ceil(filteredOrders.length / perPage))); renderOrders(); }
+  updateStats(ORD.list);
+}
+function isSameDay(s) { if (!s) return false; return localDate(new Date(String(s).replace(' ', 'T'))) === localDate(new Date()); }
 var currentStatus = '';
 var page = 1;
 var perPage = 10;
@@ -410,6 +434,9 @@ function renderOrders() {
   var oc = document.getElementById('orderCount');
   if (oc) oc.textContent = filteredOrders.length + ' pedido' + (filteredOrders.length !== 1 ? 's' : '');
   renderPagination(filteredOrders.length);
+  var old = document.getElementById('olderBox');
+  if (!old) { old = document.createElement('div'); old.id = 'olderBox'; old.style.cssText = 'text-align:center;margin:14px 0'; var pg = document.getElementById('pagination'); if (pg) pg.parentNode.insertBefore(old, pg.nextSibling); }
+  old.innerHTML = ORD.days && !window._hoyTab && (!currentStatus || currentStatus === 'cancelado') ? '<button type="button" class="btn-ghost" style="padding:10px 18px" onclick="loadOlder(this)">Ver pedidos de hace más de ' + ORD.days + ' días</button>' : '';
   if (!pageData.length) {
     container.innerHTML = '<div class="empty-state"><p>No hay pedidos.</p></div>';
     return;
@@ -424,22 +451,12 @@ async function loadEntregadosHoy(tabBtn) {
   currentStatus = 'entregado';
   page = 1;
   document.getElementById('ordersContainer').innerHTML = '<div class="loading-state"><div class="spinner"></div></div>';
+  window._hoyTab = true;
   try {
-    var res = await fetch(API + '/orders?status=entregado', { headers: { Authorization: 'Bearer ' + localStorage.getItem('nuevaexpress_token') } });
-    var data = await res.json();
-    var now = new Date();
-    var today = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
-    allOrders = (data.data?.orders || []).filter(function(o){
-      var fecha = o.updated_at || o.created_at || '';
-      if (!fecha) return false;
-      var d = new Date(fecha.replace(' ','T'));
-      var ds = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
-      return ds === today;
-    });
-    filteredOrders = allOrders.slice();
     if (document.getElementById('searchQ')) document.getElementById('searchQ').value = '';
+    await syncOrders();
     const dlBtn = document.getElementById('downloadBtn'); if (dlBtn) dlBtn.style.display = 'inline-flex';
-    renderOrders();
+    showOrders();
   } catch(e) { document.getElementById('ordersContainer').innerHTML = '<div class="empty-state"><p>Error cargando pedidos.</p></div>'; }
 }
 
@@ -485,16 +502,12 @@ async function loadOrders(status, tabBtn) {
   if (tabBtn) { document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active')); tabBtn.classList.add('active'); }
   currentStatus = status || '';
   page = 1;
-  document.getElementById('ordersContainer').innerHTML = '<div class="loading-state"><div class="spinner"></div></div>';
+  window._hoyTab = false;
+  if (!ORD.ready) document.getElementById('ordersContainer').innerHTML = '<div class="loading-state"><div class="spinner"></div></div>';
   try {
-    const qs = (status ? '?status=' + status : '?') + '&all=1';
-    const res = await fetch(API + '/orders' + qs, { headers: { Authorization: 'Bearer ' + localStorage.getItem('nuevaexpress_token') } });
-    const data = await res.json();
-    allOrders = data.data?.orders || [];
-    filteredOrders = allOrders.slice();
     if (document.getElementById('searchQ')) document.getElementById('searchQ').value = '';
-    refreshStats();
-    renderOrders();
+    if (ORD.ready) showOrders();
+    if (await syncOrders() || !ORD.v) showOrders();
   } catch(e) { document.getElementById('ordersContainer').innerHTML = '<div class="empty-state"><p>Error cargando pedidos.</p></div>'; }
 }
 
@@ -676,15 +689,6 @@ function updateStats(orders) {
   const pending = orders.filter(o=>o.status==='pendiente').length;
   document.getElementById('pendingCount').textContent = pending || '';
   document.getElementById('pendingCount').style.display = pending ? '' : 'none';
-}
-
-async function refreshStats() {
-  try {
-    var token = localStorage.getItem('nuevaexpress_token');
-    var res = await fetch('/api/orders?all=1', { headers: { 'Authorization': 'Bearer ' + token } });
-    var data = await res.json();
-    if (data.success) updateStats(data.data?.orders || []);
-  } catch(e) {}
 }
 
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -1360,38 +1364,25 @@ async function confirmarCrearPedido() {
 
 <script src="/assets/js/pwa.js?v=202612071045"></script>
 <script>
-var lastPendingCount = null;
-setInterval(async function() {
+var lastPendingCount = null, _pollBusy = false;
+async function pollOrders() {
+  if (document.hidden || _pollBusy) return; _pollBusy = true;
   try {
-    var token = localStorage.getItem('nuevaexpress_token');
-    // Contar pendientes para notificar
-    var res = await fetch('/api/orders?status=pendiente&all=1', { headers: { 'Authorization': 'Bearer ' + token } });
-    var data = await res.json();
-    if (!data.success) return;
-    var pendingNow = (data.data?.orders || []).length;
+    var changed = await syncOrders(), pendingNow = ORD.list.filter(function(o){ return o.status === 'pendiente'; }).length;
     if (lastPendingCount !== null && pendingNow > lastPendingCount) {
       var diff = pendingNow - lastPendingCount;
-      var msg = '🔔 ' + diff + ' nuevo' + (diff>1?'s':'') + ' pedido' + (diff>1?'s':'') + ' pendiente' + (diff>1?'s':'');
-      if (typeof APP !== 'undefined') APP.toast(msg, 'success');
+      if (typeof APP !== 'undefined') APP.toast('🔔 ' + diff + ' nuevo' + (diff>1?'s':'') + ' pedido' + (diff>1?'s':'') + ' pendiente' + (diff>1?'s':''), 'success');
     }
     lastPendingCount = pendingNow;
-    // Reload silencioso — saltar si está en Entregados hoy (tiene filtro especial de fecha)
-    if (document.querySelector('.tab-btn:nth-child(6)')?.classList.contains('active')) return;
-    var status = currentStatus;
-    var qs = status ? '?status=' + status + '&all=1' : '?all=1';
-    var silentRes = await fetch('/api/orders' + qs, { headers: { 'Authorization': 'Bearer ' + token } });
-    var silentData = await silentRes.json();
-    if (silentData.success) {
-      var prevPage = page;
-      allOrders = silentData.data?.orders || [];
-      filteredOrders = allOrders.slice();
-      refreshStats();
-      renderOrders();
-      page = prevPage;
-      renderOrders();
-    }
-  } catch(e) {}
-}, 8000);
+    // No redibujar mientras escribe en una tarjeta (tiempo estimado o respuesta)
+    var a = document.activeElement, typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#ordersContainer');
+    if (changed) window._pendDraw = true;
+    if (window._pendDraw && !typing) { window._pendDraw = false; showOrders(true); }
+  } catch(e) {} finally { _pollBusy = false; }
+}
+setInterval(pollOrders, 8000);
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) pollOrders(); });
+window.addEventListener('nx:aviso', pollOrders); // llegó un aviso: actualizar de inmediato
 
 </script>
 <script src="/assets/js/cliente-ui.js?v=202610230041"></script>

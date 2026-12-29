@@ -209,7 +209,7 @@ async function deleteOrder(id, num) {
 }
 
 init();
-setInterval(init, 30000);
+setInterval(function(){ if (!document.hidden) init(); }, 30000);
 </script>
 
 <script>

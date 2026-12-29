@@ -67,8 +67,8 @@ class Security {
     public static function checkRateLimit($ip, $endpoint, $max = RATE_LIMIT_MAX, $window = RATE_LIMIT_WINDOW) {
         $db = Database::connect();
         $windowStart = date('Y-m-d H:i:s', time() - $window);
-        // Limpiar solo la ventana de este mismo contador (antes se borraban los bloqueos de login/reset de todos)
-        $db->prepare("DELETE FROM rate_limits WHERE endpoint = ? AND window_start < ?")->execute([$endpoint, $windowStart]);
+        // Limpiar solo la ventana de este mismo contador; usa el índice y no bloquea a los demás
+        $db->prepare("DELETE FROM rate_limits WHERE ip_address = ? AND endpoint = ? AND window_start < ?")->execute([$ip, $endpoint, $windowStart]);
         if (mt_rand(1, 200) === 1) {
             $db->exec("DELETE FROM rate_limits WHERE window_start < NOW() - INTERVAL 1 DAY");
         }

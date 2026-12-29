@@ -35,7 +35,7 @@ class Mailer {
         $mail->Port          = 465;
         $mail->CharSet       = 'UTF-8';
         $mail->Encoding      = 'base64';
-        $mail->Timeout       = 12;
+        $mail->Timeout       = 8;
         $mail->SMTPKeepAlive = true;
         $mail->Hostname      = 'nuevaexpress.com';   // Message-ID con el dominio propio
         $mail->XMailer       = ' ';                   // no anunciar PHPMailer (reduce spam score)
@@ -43,7 +43,31 @@ class Mailer {
         return $mail;
     }
 
+    // Los correos salen al final: primero la respuesta, luego las notificaciones y después los correos.
+    // Con Mailer::$now = true se envían en el momento (códigos de verificación y pruebas, donde importa el resultado).
+    public static $now = false;
+    private static $queue = null;
+
+    public static function flush(): void {
+        $q = self::$queue ?: []; self::$queue = []; if (!$q) return;
+        if (class_exists('PushNotification', false)) PushNotification::flush();
+        ignore_user_abort(true); @set_time_limit(180);
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
+        self::$now = true; $down = 0;
+        foreach ($q as $m) {
+            if (self::send(...$m)) { $down = 0; continue; }
+            // El servidor de correo no responde: no insistir con los demás
+            if (stripos(self::$lastError, 'connect') !== false && ++$down >= 1) { error_log('Correo sin conexión: se omiten ' . count($q) . ' envíos o menos de esta solicitud'); break; }
+        }
+    }
+
     private static function send(string $toEmail, string $toName, string $subject, string $htmlBody, string $altBody): bool {
+        if (!self::$now) {
+            if (!filter_var(trim($toEmail), FILTER_VALIDATE_EMAIL)) return false;
+            if (self::$queue === null) { self::$queue = []; register_shutdown_function([self::class, 'flush']); }
+            self::$queue[] = [$toEmail, $toName, $subject, $htmlBody, $altBody];
+            return true;
+        }
         $toEmail = trim($toEmail);
         if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
             self::$lastError = 'Correo inválido: ' . $toEmail;
@@ -243,6 +267,7 @@ HTML;
 
     // ── Verificación (existente) ──────────────────────────────
     public static function sendVerificationCode(string $toEmail, string $toName, string $code): bool {
+        self::$now = true; // la persona está esperando el código
         $body = "
             <p style='color:#666;font-size:.95rem;margin:0 0 32px'>Usa el siguiente código para verificar tu correo electrónico:</p>
             <div style='background:#f0f4ff;border:2px dashed #4A90D9;border-radius:12px;padding:24px;text-align:center;margin-bottom:24px'>

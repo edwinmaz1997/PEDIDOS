@@ -24,6 +24,7 @@ require_once __DIR__ . '/controllers/OrderMessageController.php';
 require_once __DIR__ . '/controllers/PromotionController.php';
 require_once __DIR__ . '/helpers/PushNotification.php';
 require_once __DIR__ . '/helpers/DeliveryNotice.php';
+require_once __DIR__ . '/helpers/Maintenance.php';
 require_once __DIR__ . '/helpers/Mailer.php';
 require_once __DIR__ . '/controllers/ProductCategoryController.php';
 require_once __DIR__ . '/controllers/DeliveryZoneController.php';
@@ -652,6 +653,7 @@ try {
                     CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8', 'Authorization: Key ' . (defined('ONESIGNAL_API_KEY') ? ONESIGNAL_API_KEY : ''), 'accept: application/json']]);
                 $r = curl_exec($ch); $res['push_http'] = curl_getinfo($ch, CURLINFO_HTTP_CODE); $res['push_resp'] = $r ?: curl_error($ch); curl_close($ch);
                 if (!empty($u['email'])) {
+                    Mailer::$now = true;
                     $ok = Mailer::sendGeneric($u['email'], $u['name'], '🔔 Prueba de correo — NuevaExpress', '<p>Hola <strong>' . htmlspecialchars($u['name']) . '</strong>, este es un correo de prueba de NuevaExpress. Si lo recibiste, los correos funcionan.</p>');
                     $res['email'] = $ok ? 'enviado a ' . $u['email'] : 'error: ' . Mailer::$lastError;
                 } else { $res['email'] = 'el usuario no tiene correo'; }
@@ -673,6 +675,7 @@ try {
         case 'notifications':
             $user = AuthMiddleware::authenticate();
             $db   = Database::connect();
+            Maintenance::maybe();
             $notifId = $id; // /api/notifications/{id}
 
             if ($method === 'GET') {
@@ -763,6 +766,7 @@ try {
             $email = $_GET['email'] ?? '';
             if (!$email) Response::error('Falta email', 400);
             require_once __DIR__ . '/helpers/Mailer.php';
+            Mailer::$now = true;
             $ok = Mailer::orderAccepted($email, 'Usuario de prueba', 'TEST-001', 'Negocio Demo', 15);
             Response::success(['sent' => $ok, 'to' => $email], $ok ? 'Email enviado' : 'Error al enviar');
             break;

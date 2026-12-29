@@ -10,6 +10,18 @@ class DeliveryController {
     // GET /api/deliveries
     public function index(): void {
         $user = AuthMiddleware::requireRole(['repartidor', 'admin']);
+        // Las completadas se limitan a 45 días, salvo que se pida todo el historial
+        $recent = ($_GET['todo'] ?? '') === '1' ? '' : " AND (d.status <> 'entregado' OR d.delivered_at IS NULL OR d.delivered_at >= NOW() - INTERVAL 45 DAY)";
+        $version = '';
+        if (isset($_GET['v'])) {
+            try {
+                $vs = $this->db->prepare("SELECT COUNT(*), SUM(CRC32(CONCAT_WS('|', d.id, d.status, d.repartidor_id, o.status, o.subtotal, o.delivery_fee, o.estimated_time, o.preparation_started_at, o.notes, o.delivery_address))), MAX((SELECT MAX(i.id) FROM order_items i WHERE i.order_id = o.id))
+                    FROM deliveries d JOIN orders o ON d.order_id = o.id
+                    WHERE ((d.status = 'disponible' AND o.status NOT IN ('entregado','cancelado')) OR (d.repartidor_id = ? AND o.status NOT IN ('cancelado')$recent))");
+                $vs->execute([$user['id']]); $version = md5(implode(',', $vs->fetch(PDO::FETCH_NUM)));
+                if (hash_equals($version, (string)$_GET['v'])) Response::success(['unchanged' => true, 'version' => $version]);
+            } catch (\Throwable $e) { error_log('deliveries version: ' . $e->getMessage()); }
+        }
         $stmt = $this->db->prepare("
             SELECT d.*, 
                    o.order_number, o.delivery_address, o.delivery_fee, o.total, o.subtotal,
@@ -24,7 +36,7 @@ class DeliveryController {
             JOIN users u ON o.client_id = u.id
             WHERE (
               (d.status = 'disponible' AND o.status NOT IN ('entregado','cancelado'))
-              OR (d.repartidor_id = ? AND o.status NOT IN ('cancelado'))
+              OR (d.repartidor_id = ? AND o.status NOT IN ('cancelado')$recent)
             )
             ORDER BY d.id DESC
         ");
@@ -60,7 +72,8 @@ class DeliveryController {
 
         Response::success([
             'available' => $avail,
-            'mine'      => $mine2
+            'mine'      => $mine2,
+            'version'   => $version
         ]);
     }
 
