@@ -13,8 +13,9 @@ class OrderMessageController {
         $after = isset($_GET['after']) ? (int)$_GET['after'] : 0;
 
         // Mark messages as read
-        $this->db->prepare("UPDATE order_messages SET is_read = 1 WHERE order_id = ? AND sender_id != ?")
-                 ->execute([$orderId, $user['id']]);
+        $seen = $this->db->prepare("UPDATE order_messages SET is_read = 1 WHERE order_id = ? AND sender_id != ? AND is_read = 0");
+        $seen->execute([$orderId, $user['id']]);
+        if ($after === 0 || $seen->rowCount() > 0) $this->readNotices((int)$user['id'], (int)$orderId); // ya vio el chat
 
         if ($after > 0) {
             // Only fetch new messages since last known id
@@ -70,6 +71,7 @@ class OrderMessageController {
 
         $this->db->prepare("INSERT INTO order_messages (order_id, sender_id, sender_role, message) VALUES (?,?,?,?)")
                  ->execute([$orderId, $user['id'], $role, $message]);
+        $messageId = $this->db->lastInsertId();
 
         // Notify the other party según rol
         $repStmt = $this->db->prepare("SELECT id, repartidor_id FROM deliveries WHERE order_id = ? AND repartidor_id IS NOT NULL LIMIT 1");
@@ -78,35 +80,29 @@ class OrderMessageController {
         $repartidorId = $repRow['repartidor_id'] ?? null;
         $repDeliveryId = $repRow['id'] ?? null;
 
-        if ($role === 'cliente') {
-            // Cliente → notificar negocio
-            $bizStmt = $this->db->prepare("SELECT user_id FROM businesses WHERE id = ?");
-            $bizStmt->execute([$order['business_id']]);
-            $biz = $bizStmt->fetch();
-            if ($biz) {
-                $this->notify($biz['user_id'], 'new_message', '💬 Nuevo mensaje', "El cliente envió un mensaje en el pedido #{$order['order_number']}", '/negocio/pedido-detalle.html?id='.$orderId);
-            }
-            if ($repartidorId) {
-                $this->notify((int)$repartidorId, 'new_message', '💬 Mensaje del cliente', "Mensaje en el pedido #{$order['order_number']}", '/repartidor/index.html?delivery_id='.$repDeliveryId);
-            }
-        } elseif ($role === 'negocio') {
-            // Negocio → notificar cliente y repartidor
-            $this->notify($order['client_id'], 'new_message', '💬 Respuesta del negocio', "El negocio respondió en tu pedido #{$order['order_number']}", '/cliente/pedido-detalle.html?id='.$orderId);
-            if ($repartidorId) {
-                $this->notify((int)$repartidorId, 'new_message', '💬 Mensaje del negocio', "Mensaje en el pedido #{$order['order_number']}", '/repartidor/index.html?delivery_id='.$repDeliveryId);
-            }
-        } elseif ($role === 'repartidor') {
-            // Repartidor → notificar cliente y negocio
-            $this->notify($order['client_id'], 'new_message', '💬 Mensaje del repartidor', "Tu repartidor envió un mensaje sobre el pedido #{$order['order_number']}", '/cliente/pedido-detalle.html?id='.$orderId);
-            $bizStmt = $this->db->prepare("SELECT user_id FROM businesses WHERE id = ?");
-            $bizStmt->execute([$order['business_id']]);
-            $biz = $bizStmt->fetch();
-            if ($biz) {
-                $this->notify($biz['user_id'], 'new_message', '💬 Mensaje del repartidor', "El repartidor envió un mensaje en el pedido #{$order['order_number']}", '/negocio/pedido-detalle.html?id='.$orderId);
-            }
+        // El aviso muestra quién escribió y qué dijo
+        $bizStmt = $this->db->prepare("SELECT user_id, name FROM businesses WHERE id = ?");
+        $bizStmt->execute([$order['business_id']]);
+        $biz = $bizStmt->fetch() ?: ['user_id' => 0, 'name' => 'El negocio'];
+        $names = ['cliente' => trim((string)$user['name']) ?: 'El cliente', 'negocio' => trim((string)$biz['name']) ?: 'El negocio', 'repartidor' => (trim((string)$user['name']) ?: 'Tu repartidor') . ' (repartidor)', 'admin' => 'NuevaExpress'];
+        $title = '💬 ' . mb_substr($this->plain($names[$role]), 0, 80) . ' escribió';
+        $text  = trim(preg_replace('/\s+/u', ' ', $this->plain($message)));
+        if (mb_strlen($text) > 180) $text = rtrim(mb_substr($text, 0, 177)) . '…';
+        $text  = "{$text}\nPedido #" . preg_replace('/^PED-/', '', $order['order_number']);
+
+        $to = [
+            'cliente'    => [(int)$order['client_id'], '/cliente/pedido-detalle.html?id=' . $orderId],
+            'negocio'    => [(int)$biz['user_id'], '/negocio/pedido-detalle.html?id=' . $orderId],
+            'repartidor' => [(int)$repartidorId, '/repartidor/index.html?delivery_id=' . $repDeliveryId],
+        ];
+        foreach ($to as $who => $x) {
+            if ($who === $role || !$x[0] || $x[0] === (int)$user['id']) continue;
+            // Un aviso pendiente por conversación: el nuevo reemplaza al anterior
+            $this->readNotices($x[0], (int)$orderId, $role);
+            $this->notify($x[0], 'new_message', $title, $text, $x[1], ['order_id' => (int)$orderId, 'from' => $role]);
         }
 
-        Response::success(['id' => $this->db->lastInsertId()], 'Mensaje enviado', 201);
+        Response::success(['id' => $messageId], 'Mensaje enviado', 201);
     }
 
     // PUT /api/orders/{id}/total — negocio updates total
@@ -223,9 +219,19 @@ class OrderMessageController {
         Response::forbidden();
     }
 
-    private function notify($userId, $type, $title, $message, $url = '/') {
+    private function plain($s) { return html_entity_decode((string)$s, ENT_QUOTES | ENT_HTML5, 'UTF-8'); }
+
+    // Quita de pendientes los avisos de mensajes de este pedido (de todos, o solo de quien escribe)
+    private function readNotices(int $userId, int $orderId, string $from = ''): void {
+        try {
+            $this->db->prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND type = 'new_message' AND is_read = 0 AND CAST(JSON_EXTRACT(data, '$.order_id') AS UNSIGNED) = ?" . ($from !== '' ? " AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.from')) = ?" : ''))
+                     ->execute($from !== '' ? [$userId, $orderId, $from] : [$userId, $orderId]);
+        } catch (\Throwable $e) { error_log('readNotices: ' . $e->getMessage()); }
+    }
+
+    private function notify($userId, $type, $title, $message, $url = '/', $extra = []) {
         $this->db->prepare("INSERT INTO notifications (user_id, type, title, message, data) VALUES (?,?,?,?,?)")
-                 ->execute([$userId, $type, $title, $message, json_encode(['url' => $url])]);
+                 ->execute([$userId, $type, $title, $message, json_encode(['url' => $url] + $extra)]);
         PushNotification::send($userId, $title, $message, $url);
     }
 }
