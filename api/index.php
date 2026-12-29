@@ -126,7 +126,7 @@ try {
             // La persona se envía una prueba a sus propios dispositivos
             if ($action === 'test') {
                 $user = AuthMiddleware::authenticate();
-                $r = WebPush::send([(int)$user['id']], 'NuevaExpress', 'Así te llegarán los avisos en este dispositivo.', '/');
+                $r = WebPush::send([(int)$user['id']], 'NuevaExpress', 'Así te llegarán los avisos en este dispositivo.', in_array($user['role'], ['admin', 'negocio', 'repartidor', 'cliente'], true) ? '/' . $user['role'] . '/index.html' : '/');
                 if (!$r['devices']) Response::error('Este dispositivo todavía no está registrado. Apaga y enciende Notificaciones.', 409);
                 if (!$r['ok']) Response::error('No se pudo enviar. Apaga y enciende Notificaciones.', 502);
                 Response::success(null, 'Enviada');
