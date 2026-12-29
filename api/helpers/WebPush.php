@@ -86,12 +86,15 @@ class WebPush {
         if (!self::supported() || !self::vapid()) { $out['errors'][] = 'El servidor no tiene lo necesario (openssl/curl)'; return $out; }
         $db = self::db(); $subs = [];
         foreach (array_chunk($userIds, 500) as $c) { $q = $db->prepare('SELECT * FROM webpush_subs WHERE user_id IN (' . implode(',', array_fill(0, count($c), '?')) . ')'); $q->execute($c); $subs = array_merge($subs, $q->fetchAll(PDO::FETCH_ASSOC)); }
-        $msg = json_encode(['title' => mb_substr(self::plain($title), 0, 120), 'body' => mb_substr(self::plain($message), 0, 400), 'url' => $url, 'id' => bin2hex(random_bytes(5))], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        // Avisos sin atender de cada persona, para el número en el ícono de la app
+        $un = [];
+        try { foreach (array_chunk(array_values(array_unique(array_column($subs, 'user_id'))), 500) as $c) { $q = $db->prepare('SELECT user_id, COUNT(*) FROM notifications WHERE is_read = 0 AND user_id IN (' . implode(',', array_fill(0, count($c), '?')) . ') GROUP BY user_id'); $q->execute($c); $un += $q->fetchAll(PDO::FETCH_KEY_PAIR); } } catch (\Throwable $e) { error_log('WebPush: ' . $e->getMessage()); }
+        $msg = ['title' => mb_substr(self::plain($title), 0, 120), 'body' => mb_substr(self::plain($message), 0, 400), 'url' => $url, 'id' => bin2hex(random_bytes(5))];
         $out['devices'] = count($subs);
         foreach (array_chunk($subs, 40) as $group) {
             $mh = curl_multi_init(); $hs = [];
             foreach ($group as $s) {
-                $body = self::hostOk($s['endpoint']) ? self::encrypt($msg, $s['p256dh'], $s['auth']) : null; if ($body === null) { self::remove($s['endpoint']); continue; }
+                $body = self::hostOk($s['endpoint']) ? self::encrypt(json_encode($msg + ['n' => max(1, (int)($un[$s['user_id']] ?? 0))], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $s['p256dh'], $s['auth']) : null; if ($body === null) { self::remove($s['endpoint']); continue; }
                 $c = curl_init($s['endpoint']);
                 curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 8,
                     CURLOPT_HTTPHEADER => ['Content-Type: application/octet-stream', 'Content-Encoding: aes128gcm', 'TTL: 21600', 'Urgency: high', 'Authorization: ' . self::authHeader($s['endpoint'])]]);

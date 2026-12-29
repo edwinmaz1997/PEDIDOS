@@ -5,10 +5,13 @@ self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim(
 self.addEventListener('push', function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
-  try { if (self.navigator && self.navigator.setAppBadge) self.navigator.setAppBadge().catch(function () {}); } catch (x) {}
+  // Número rojo en el ícono. Se guarda para que el trabajador de OneSignal muestre el mismo
+  var n = +d.n || 0;
+  try { if (self.navigator && self.navigator.setAppBadge) (n ? self.navigator.setAppBadge(n) : self.navigator.setAppBadge()).catch(function () {}); } catch (x) {}
+  var keep = n ? caches.open('nx-badge').then(function (c) { return c.put('/nx-badge', new Response(String(n))); }).catch(function () {}) : null;
   // Si la app está abierta, que suene y se actualice de inmediato
   var tell = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (l) { l.forEach(function (c) { c.postMessage({ type: 'NX_PUSH' }); }); });
-  e.waitUntil(Promise.all([tell, self.registration.showNotification(d.title || 'NuevaExpress', {
+  e.waitUntil(Promise.all([tell, keep, self.registration.showNotification(d.title || 'NuevaExpress', {
     body: d.body || '', icon: '/assets/img/icon-192.png', tag: 'nx-' + (d.id || Date.now()), vibrate: [200, 100, 200, 100, 200], data: { url: d.url || '/' }
   })]));
 });

@@ -591,6 +591,7 @@ class OrderController {
             "Tu pedido #{$order['order_number']} está {$statusLabels[$status]}.",
             '/cliente/pedido-detalle.html?id='.$id);
 
+        if ($status === 'cancelado') AdminNotice::clear($this->db, $id);
         // Pedido cancelado: deja de estar disponible, y se avisa al repartidor que ya lo había tomado
         if ($status === 'cancelado' && $order['delivery_type'] === 'delivery') {
             DeliveryNotice::clear($this->db, $id);

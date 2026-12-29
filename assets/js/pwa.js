@@ -560,7 +560,28 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
   }
 
   // Contador en el ícono de la app instalada
-  function appBadge(n) { try { if (!('setAppBadge' in navigator)) return; if (n > 0) navigator.setAppBadge(n).catch(function () {}); else navigator.clearAppBadge().catch(function () {}); } catch (e) {} }
+  function appBadge(n) {
+    try { if ('setAppBadge' in navigator) (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {}); } catch (e) {}
+    if (n === _badge || !('caches' in window)) return; _badge = n;
+    try { caches.open('nx-badge').then(function (c) { return n > 0 ? c.put('/nx-badge', new Response(String(n))) : c.delete('/nx-badge'); }).catch(function () {}); } catch (e) {}
+    if (!n) tray().then(function (L) { L.forEach(function (x) { x.close(); }); }); // todo atendido: se limpia la barra y el punto del ícono
+  }
+  var _badge = null;
+  // Notificaciones de NuevaExpress que siguen en la barra del teléfono
+  async function tray() {
+    try { var R = await navigator.serviceWorker.getRegistrations(), L = []; for (var i = 0; i < R.length; i++) L = L.concat(await R[i].getNotifications()); return L; } catch (e) { return []; }
+  }
+  // En Android el ícono se marca solo mientras haya una notificación en la barra. Si la persona sale de la app instalada
+  // y dejó algo urgente sin atender, queda un recordatorio en silencio para que el ícono siga marcado.
+  function urgentList() {
+    return (_data.notifications || []).filter(function (n) { return !+n.is_read && ['new_order', 'reminder_accept', 'new_delivery', 'order_ready', 'admin_order', 'new_rider', 'new_business'].indexOf(n.type) >= 0 && Date.now() - new Date(String(n.created_at).replace(' ', 'T')) < 86400000; });
+  }
+  async function remind() {
+    if (!document.hidden || !/Android/i.test(navigator.userAgent) || !matchMedia('(display-mode: standalone)').matches || !NXPush.active) return;
+    var U = urgentList(); if (!U.length || (await tray()).length) return;
+    var r = await navigator.serviceWorker.getRegistration('/push/'); if (!r) return;
+    r.showNotification(U.length === 1 ? 'Tienes 1 pendiente' : 'Tienes ' + U.length + ' pendientes', { body: clean(U[0].title) + (U.length > 1 ? ' y ' + (U.length - 1) + ' más' : ''), icon: '/assets/img/icon-192.png', tag: 'nx-pendientes', silent: true, data: { url: getUrl(U[0]) || '/' } }).catch(function () {});
+  }
 
   function paint() {
     var u = _data.unread || 0, t = u > 99 ? '99+' : String(u);
@@ -571,7 +592,7 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
     if (!getToken() || _busy) return; _busy = true;
     try {
       var r = await api('notifications'); if (!r.success) return;
-      _data = r.data; paint(); if (_open) lists();
+      _data = r.data; paint(); if (_badge && !urgentList().length) tray().then(function (L) { L.forEach(function (x) { if (x.tag === 'nx-pendientes') x.close(); }); }); if (_open) lists();
       var uid = nxCurrentUser().id, last = 0, L = _data.notifications || []; L.forEach(function (n) { last = Math.max(last, +n.id); });
       var prev = null; try { prev = sessionStorage.getItem('nx_ultimo_' + uid); sessionStorage.setItem('nx_ultimo_' + uid, String(Math.max(last, +prev || 0))); } catch (e) {}
       if (prev === null) return;
@@ -666,7 +687,8 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
   function start() {
     initBell(); if (!getToken()) { appBadge(0); return; }
     load(); setInterval(function () { if (!document.hidden) load(); }, 10000);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+    // La espera evita el recordatorio al pasar de una página a otra dentro de la app
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); else setTimeout(function () { remind().catch(function () {}); }, 1500); });
     // La notificación llegó a este dispositivo: se consulta de inmediato, sin esperar los 10 segundos
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'NX_PUSH') load(); });
   }
@@ -697,7 +719,7 @@ function nxToast(m, bad) {
 }
 // ── Sistema de actualización de app ─────────────────────────
 (function() {
-  var APP_VERSION = '1.0.23'; // Incrementar en cada deploy importante
+  var APP_VERSION = '1.0.24'; // Incrementar en cada deploy importante
   var stored = localStorage.getItem('nx_app_version');
 
   function forceUpdateFn() {
