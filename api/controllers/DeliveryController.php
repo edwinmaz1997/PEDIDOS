@@ -134,8 +134,9 @@ class DeliveryController {
         $this->db->prepare("UPDATE deliveries SET repartidor_id = NULL, status = 'disponible', assigned_at = NULL WHERE id = ?")
                  ->execute([$id]);
 
-        // Reset order status back to aceptado
-        $this->db->prepare("UPDATE orders SET status = 'aceptado' WHERE id = ?")->execute([$d['order_id']]);
+        // Si ya iba en camino vuelve a "listo". En los demás casos el pedido conserva su avance,
+        // para que otro repartidor pueda tomarlo y el negocio no tenga que prepararlo de nuevo.
+        $this->db->prepare("UPDATE orders SET status = 'listo' WHERE id = ? AND status = 'en_camino'")->execute([$d['order_id']]);
 
         // Obtener datos del pedido para notificaciones
         $oStmt = $this->db->prepare("SELECT o.*, b.user_id as biz_user_id, b.name as biz_name FROM orders o JOIN businesses b ON b.id = o.business_id WHERE o.id = ?");

@@ -718,6 +718,9 @@ function selectVariant(productId, variant) {
   updateCart();
 }
 
+// Precio base al personalizar: si el producto solo tiene precio por opción, la más barata
+function nxBase(p) { var b = parseFloat(p.price) || 0; return b || !p.has_variants || !(p.variants || []).length ? b : Math.min.apply(null, p.variants.map(function(v){ return parseFloat(v.price) || 0; })); }
+
 function changeVariantQty(productId, variant, delta) {
   var p = products.find(function(x){ return x.id === productId; });
   if (!p) return;
@@ -869,7 +872,7 @@ function adjComp(btn, delta) {
 function updateCustomizeTotal(productId) {
   var p = products.find(function(x){ return x.id === productId; });
   if (!p) return;
-  var base = parseFloat(p.price) || 0;
+  var base = nxBase(p);
   var extras = 0;
   document.querySelectorAll('.extra-check:checked').forEach(function(cb) {
     extras += parseFloat(cb.dataset.price) || 0;
@@ -901,7 +904,7 @@ function addCustomizedToCart() {
     }
   }
 
-  var base = parseFloat(p.price) || 0;
+  var base = nxBase(p);
 
   // Complementos seleccionados con cantidad
   var selectedComplements = [];
@@ -1443,6 +1446,7 @@ async function calculateDeliveryFee() {
 
     // Éxito
     window._calculatedDeliveryFee = window._freeDeliveryEligible ? 0 : data.data.delivery_fee;
+    if (document.getElementById('useSavedAddress')?.checked) window._savedMapsUrl = mapsUrl; // se envía la misma dirección que se calculó
     window._calculatedDistanceKm  = data.data.distance_km;
 
     // Mostrar boleta si hay productos que la requieren (negocio 5)
@@ -1688,7 +1692,7 @@ async function submitOrder() {
         body: JSON.stringify({ business_id: businessId, delivery_type: 'delivery', delivery_address: dropoff, notes: packageNotes, items: packageItem, delivery_fee: window._pkgCalculatedDeliveryFee || null, distance_km: window._pkgCalculatedDistanceKm || null })
       });
       const data = await res.json();
-      if (!data.success) { alert(data.message || 'Error al enviar'); return; }
+      if (!data.success) { alert(data.message || 'Error al enviar'); btn.textContent = 'Enviar'; btn.disabled = false; return; }
       document.getElementById('mainContent').innerHTML = `
         <div class="success-screen">
           <div class="px-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
@@ -1762,7 +1766,7 @@ async function submitOrder() {
       body: JSON.stringify({ business_id: businessId, delivery_type: deliveryType, delivery_address: deliveryAddress, notes, items, from_promo: fromPromo ? 1 : 0, delivery_fee: window._calculatedDeliveryFee || null, distance_km: window._calculatedDistanceKm || null, boleta_url: boletaUrl })
     });
     const data = await res.json();
-    if (!data.success) { alert(data.message || 'Error al enviar pedido'); return; }
+    if (!data.success) { alert(data.message || 'Error al enviar pedido'); btn.textContent = 'Enviar Pedido'; btn.disabled = false; return; }
 
     document.getElementById('mainContent').innerHTML = `
       <div class="success-screen">
@@ -1843,16 +1847,13 @@ document.getElementById('customItems').addEventListener('input', updateCart);
     }
 
     // Fetch order items from API and fill cart
-    console.log('reorder data:', data);
     if (data.orderId) {
       var token = localStorage.getItem('nuevaexpress_token');
       fetch('/api/orders/' + data.orderId, { headers: { Authorization: 'Bearer ' + token } })
         .then(function(r){ return r.json(); })
         .then(function(res) {
-          console.log('reorder API response:', res);
           var items = res?.data?.items || [];
-          console.log('items from API:', items);
-          var hasPriceDiff = false;
+          var hasPriceDiff = false, missing = [];
           items.forEach(function(item, idx) {
             var qty = parseInt(item.quantity) || 1;
             var prod = item.product_id ? products.find(function(p){ return p.id == item.product_id; }) : null;
@@ -1860,13 +1861,22 @@ document.getElementById('customItems').addEventListener('input', updateCart);
               prod = products.find(function(p){ return p.name.trim().toLowerCase() === item.product_name.trim().toLowerCase(); });
             }
             var prevPrice = parseFloat(item.unit_price) || 0;
+            // Se repite con la misma opción y extras, a los precios actuales del menú
             if (prod) {
-              var currentPrice = parseFloat(prod.price) || 0;
-              if (prevPrice > 0 && currentPrice > 0 && Math.abs(currentPrice - prevPrice) > 0.01) hasPriceDiff = true;
-              cart[prod.id] = { name: prod.name, price: prevPrice || currentPrice, qty: qty };
+              var full = String(item.product_name || prod.name).trim(), itNotes = item.notes || '', key = prod.id, price = parseFloat(prod.price) || 0, entry = { name: prod.name };
+              var vr = (prod.has_variants ? prod.variants || [] : []).find(function(v){ return full.toLowerCase() === (prod.name + ' (' + v.name + ')').trim().toLowerCase(); });
+              if (vr) { key = 'v_' + prod.id + '_' + vr.id; price = parseFloat(vr.price) || 0; entry = { product_id: prod.id, name: prod.name + ' (' + vr.name + ')', variant: vr }; }
+              else if (itNotes || full.toLowerCase() !== prod.name.trim().toLowerCase()) {
+                var ex = (prod.extras || []).filter(function(e){ return itNotes.toLowerCase().indexOf(String(e.name).trim().toLowerCase() + ' +q') >= 0; });
+                price = nxBase(prod) + ex.reduce(function(s, e){ return s + (parseFloat(e.price) || 0); }, 0);
+                key = prod.id + '_r' + idx; entry = { product_id: prod.id, name: full, notes: itNotes, extras: ex };
+              } else if (prod.has_variants && (prod.variants || []).length) { missing.push(prod.name); return; }
+              if (prevPrice > 0 && price > 0 && Math.abs(price - prevPrice) > 0.01) hasPriceDiff = true;
+              entry.price = price; entry.qty = qty; cart[key] = entry;
+            } else if (item.product_id) {
+              missing.push(item.product_name || 'Producto'); // ya no está en el menú
             } else {
-              var key = 'custom_' + idx;
-              cart[key] = { name: item.product_name || 'Producto', price: prevPrice, qty: qty };
+              cart['custom_' + idx] = { name: item.product_name || 'Producto', price: 0, qty: qty };
             }
           });
           updateCart();
@@ -1874,9 +1884,9 @@ document.getElementById('customItems').addEventListener('input', updateCart);
           openProductModal();
           var toast = document.createElement('div');
           toast.style.cssText = 'position:fixed;top:80px;left:50%;transform:translateX(-50%);background:#1a1a2e;color:white;padding:12px 20px;border-radius:10px;font-size:.9rem;z-index:2000;box-shadow:0 4px 20px rgba(0,0,0,.3);max-width:90vw;text-align:center';
-          toast.textContent = hasPriceDiff ? '⚠️ Algunos precios han cambiado desde tu pedido anterior' : '🔁 Tu pedido anterior está listo — ajusta si quieres';
+          toast.textContent = missing.length ? 'Elige de nuevo: ' + missing.join(', ') : hasPriceDiff ? '⚠️ Algunos precios han cambiado desde tu pedido anterior' : '🔁 Tu pedido anterior está listo — ajusta si quieres';
           document.body.appendChild(toast);
-          setTimeout(function(){ toast.remove(); }, 4000);
+          setTimeout(function(){ toast.remove(); }, missing.length ? 8000 : 4000);
         });
 
     }

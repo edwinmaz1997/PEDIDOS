@@ -5,7 +5,7 @@ class PromotionController {
 
     // GET /api/promotions — cliente ve promociones vigentes
     public function index(): void {
-        AuthMiddleware::authenticate();
+        $user = AuthMiddleware::authenticate();
         try {
             $now = date('Y-m-d H:i:s');
             // Auto-desactivar vencidas
@@ -17,10 +17,10 @@ class PromotionController {
                        b.business_type, b.whatsapp, b.phone
                 FROM promotions p
                 JOIN businesses b ON b.id = p.business_id
-                WHERE p.is_active = 1 AND p.starts_at <= ? AND p.ends_at >= ? AND b.is_active = 1
-                ORDER BY p.created_at DESC
+                WHERE " . (($all = $user['role'] === 'admin' && !empty($_GET['todas'])) ? '1' : 'p.is_active = 1 AND p.starts_at <= ? AND p.ends_at >= ? AND b.is_active = 1') . "
+                ORDER BY p.created_at DESC" . ($all ? ' LIMIT 300' : '') . "
             ");
-            $stmt->execute([$now, $now]);
+            $stmt->execute($all ? [] : [$now, $now]);
             $promos = $stmt->fetchAll();
             foreach ($promos as &$promo) {
                 $iStmt = $this->db->prepare("SELECT * FROM promotion_items WHERE promotion_id = ? ORDER BY product_name ASC");

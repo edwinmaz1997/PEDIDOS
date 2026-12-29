@@ -36,15 +36,16 @@
     </div>
     <ul class="sidebar-nav">
       <li><a href="index.html">📊 Dashboard</a></li>
+      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="negocios.html">🏪 Negocios</a></li>
       <li><a href="usuarios.html">👥 Usuarios</a></li>
-      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="categorias.html">🏷️ Categorías</a></li>
-      <li><a href="zonas-entrega.html">🗺️ Zonas de Entrega</a></li>
-      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="promociones.html">🏷️ Promociones</a></li>
+      <li><a href="avisos.html">📢 Avisos</a></li>
       <li><a href="reportes.html">📊 Reportes</a></li>
       <li><a href="pagos-negocios.html" class="active">💸 Pagos a negocios</a></li>
-      <li><a href="avisos.html">📢 Avisos</a></li>
+      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="diagnostico.html">🩺 Notificaciones</a></li>
       <li><a href="#" onclick="doLogout()">🚪 Salir</a></li>
     </ul>
   </aside>
@@ -74,7 +75,7 @@
 
     <!-- Resumen total del día -->
     <div id="summaryBar" style="display:none;background:linear-gradient(135deg,#1a1a2e,#0f3460);border-radius:var(--radius);padding:20px;margin-bottom:20px;color:white">
-      <div style="font-size:.82rem;opacity:.7;margin-bottom:4px">Total a transferir hoy</div>
+      <div style="font-size:.82rem;opacity:.7;margin-bottom:4px">Total a transferir</div>
       <div id="totalDia" style="font-size:2rem;font-weight:800">Q0.00</div>
       <div id="resumenNegocios" style="font-size:.78rem;opacity:.6;margin-top:4px"></div>
     </div>
@@ -162,7 +163,7 @@ async function loadReport() {
   document.getElementById('noData').style.display = 'none';
   document.getElementById('loadingEl').style.display = 'block';
 
-  var res = await fetch('/api/admin/orders', { headers: { Authorization: 'Bearer '+getToken() } });
+  var res = await fetch('/api/admin/orders?desde='+dateFrom, { headers: { Authorization: 'Bearer '+getToken() } });
   var data = await res.json();
   document.getElementById('loadingEl').style.display = 'none';
 

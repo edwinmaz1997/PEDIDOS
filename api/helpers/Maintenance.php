@@ -19,6 +19,7 @@ class Maintenance {
             self::index($db, 'notifications', 'nx_tipo', '(type, is_read)'); self::index($db, 'notifications', 'nx_usuario_fecha', '(user_id, created_at)');
             // Avisos ya leídos de más de 30 días, y cualquiera de más de 90
             foreach (["is_read = 1 AND created_at < NOW() - INTERVAL 30 DAY", "created_at < NOW() - INTERVAL 90 DAY"] as $w) for ($i = 0; $i < 40; $i++) if ((int)$db->exec("DELETE FROM notifications WHERE $w LIMIT 2000") < 2000) break;
+            PriceGuard::purge($db);
             $db->exec("DELETE FROM rate_limits WHERE window_start < NOW() - INTERVAL 1 DAY LIMIT 20000");
         } catch (\Throwable $e) { error_log('Mantenimiento: ' . $e->getMessage()); }
     }

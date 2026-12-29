@@ -94,6 +94,16 @@ class OrderController {
 
         $order['client_total'] = (float)$order['subtotal'] + (float)$order['delivery_fee'];
 
+        // Admin: contacto del negocio y del repartidor
+        if ($user['role'] === 'admin') {
+            try {
+                $c = $this->db->prepare("SELECT b.phone AS business_phone, b.whatsapp AS business_whatsapp, u.name AS owner_name, u.phone AS owner_phone FROM businesses b JOIN users u ON u.id = b.user_id WHERE b.id = ?");
+                $c->execute([$order['business_id']]); $order += $c->fetch() ?: [];
+                $c = $this->db->prepare("SELECT d.status AS delivery_status, u.name AS repartidor_name, u.phone AS repartidor_phone FROM deliveries d LEFT JOIN users u ON u.id = d.repartidor_id WHERE d.order_id = ? ORDER BY d.id DESC LIMIT 1");
+                $c->execute([$id]); $order += $c->fetch() ?: [];
+            } catch (\Throwable $e) { error_log('contacto pedido: ' . $e->getMessage()); }
+        }
+
         // Admin: deliverys del cliente en el mes del pedido
         if ($user['role'] === 'admin' && !empty($order['client_id'])) {
             try {
@@ -161,13 +171,13 @@ class OrderController {
             $rewStmt = $this->db->prepare("SELECT delivery_count, reward_used FROM delivery_rewards WHERE client_id=? AND month=?");
             $rewStmt->execute([$user['id'], $month]);
             $rew = $rewStmt->fetch();
-            if ($rew && (int)$rew['delivery_count'] >= 15 && !(int)$rew['reward_used']) {
-                $deliveryFee = 0;
-                // Mark reward as used
-                $this->db->prepare("UPDATE delivery_rewards SET reward_used=1 WHERE client_id=? AND month=?")->execute([$user['id'], $month]);
+            $useReward = $rew && (int)$rew['delivery_count'] >= 15 && !(int)$rew['reward_used'];
+            if ($useReward) {
+                $deliveryFee = 0; // se marca como usado cuando el pedido ya existe
             } else {
                 $sentFee = isset($body['delivery_fee']) ? (float)$body['delivery_fee'] : null;
-                $deliveryFee = $sentFee !== null && $sentFee > 0 ? $sentFee : (float)$business['delivery_fee'];
+                [$deliveryFee, $feeError] = PriceGuard::delivery($this->db, (int)$user['id'], $business, (string)$body['delivery_address'], $sentFee, strpos((string)$notes, 'ENVÍO DE PAQUETE') !== false);
+                if ($feeError) Response::error($feeError, 409);
             }
         } else {
             $deliveryFee = 0;
@@ -192,18 +202,17 @@ class OrderController {
                     $productName = (strpos($frontendName, $product['name']) === 0 && $frontendName !== $product['name'])
                         ? $frontendName  // contiene variante
                         : $product['name'];
-                    // Si el cliente envía un precio diferente (ej. precio promo o variante), usar ese
-                    $frontendPrice = isset($item['price']) && (float)$item['price'] > 0 ? (float)$item['price'] : null;
-                    $unitPrice = $frontendPrice ?? (float)$product['price'];
+                    // El precio sale del menú (opción y extras) o de una promoción vigente, nunca de lo que envíe el cliente
+                    [$unitPrice, $priceError] = PriceGuard::item($this->db, $businessId, $product, (float)($item['price'] ?? 0), (string)($item['name'] ?? ''), (string)($item['notes'] ?? ''));
+                    if ($priceError) Response::error($priceError, 409);
                     $subtotal += $unitPrice * $quantity;
+                } elseif (!empty($item['price']) && PriceGuard::isPromo($this->db, $businessId, $productId, (float)$item['price'])) {
+                    $unitPrice = (float)$item['price']; $subtotal += $unitPrice * $quantity; // promoción de un producto que no está en el menú
+                } else {
+                    Response::error('"' . ($productName ?: 'Un producto') . '" ya no está disponible. Quítalo de tu pedido e intenta de nuevo.', 409);
                 }
             }
-
-            // Fallback: usar precio enviado desde el frontend
-            if ($unitPrice === null && isset($item['price']) && $item['price'] > 0) {
-                $unitPrice = (float)$item['price'];
-                $subtotal += $unitPrice * $quantity;
-            }
+            // Productos escritos a mano por el cliente: van sin precio y el negocio lo indica
             $orderItems[] = [
                 'product_id'   => $productId,
                 'product_name' => $productName ?: 'Producto personalizado',
@@ -244,9 +253,13 @@ class OrderController {
 
         // Log status
         $this->logStatus($orderId, 'pendiente', 'Pedido recibido', $user['id']);
+        if (!empty($useReward)) $this->db->prepare("UPDATE delivery_rewards SET reward_used=1 WHERE client_id=? AND month=?")->execute([$user['id'], $month]);
 
         // Notify business
         $this->notify($business['user_id'], 'new_order', '🛒 Nuevo pedido', "Tienes un nuevo pedido #{$orderNumber}", '/negocio/index.html');
+
+        // Al administrador, para que pueda apurar al negocio si no responde
+        AdminNotice::order($this->db, (int)$orderId, $orderNumber, (string)$business['name'], (string)$user['name'], (float)($subtotal + $deliveryFee), $deliveryType);
 
         // Email al negocio
         try {
@@ -419,6 +432,7 @@ class OrderController {
         }
 
         $this->logStatus($id, $newStatus, $response, $user['id']);
+        AdminNotice::clear($this->db, $id);
 
         // If accepted and delivery type, create delivery record + notify repartidores
         if ($newStatus === 'aceptado' && $order['delivery_type'] === 'delivery') {
@@ -494,6 +508,7 @@ class OrderController {
         $this->db->prepare("UPDATE orders SET status='cancelado', cancel_reason=? WHERE id=?")
                  ->execute([$reason, $id]);
         $this->logStatus($id, 'cancelado', 'Cancelado por el cliente: ' . $reason, $user['id']);
+        AdminNotice::clear($this->db, $id);
 
         // Notificar al negocio
         $bizStmt = $this->db->prepare("SELECT b.user_id, b.name, u.email, u.name AS owner_name FROM businesses b LEFT JOIN users u ON u.id = b.user_id WHERE b.id = ?");

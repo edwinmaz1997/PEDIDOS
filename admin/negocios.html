@@ -16,6 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/main.css?v=202610222210">
+<link rel="stylesheet" href="/assets/css/admin.css?v=202612290500">
 <style>
 .biz-table-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--border); transition:var(--transition); }
 .biz-table-row:hover { background:var(--off-white); }
@@ -54,9 +55,16 @@
     </div>
     <ul class="sidebar-nav">
       <li><a href="index.html">📊 Dashboard</a></li>
+      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="negocios.html" class="active">🏪 Negocios</a></li>
       <li><a href="usuarios.html">👥 Usuarios</a></li>
-      <li><a href="pedidos.html">📋 Pedidos</a></li>
+      <li><a href="categorias.html">🏷️ Categorías</a></li>
+      <li><a href="promociones.html">🏷️ Promociones</a></li>
+      <li><a href="avisos.html">📢 Avisos</a></li>
+      <li><a href="reportes.html">📊 Reportes</a></li>
+      <li><a href="pagos-negocios.html">💸 Pagos a negocios</a></li>
+      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="diagnostico.html">🩺 Notificaciones</a></li>
       <li><a href="#" onclick="APP.logout()">🚪 Salir</a></li>
     </ul>
   </aside>
@@ -69,32 +77,24 @@
     </div>
 
     <div class="filter-bar">
-      <input type="text" id="searchQ" placeholder="🔍 Buscar negocio, dueño, ciudad..." oninput="applyFilters()">
+      <input type="text" id="searchQ" placeholder="Buscar negocio, dueño, ciudad..." oninput="applyFilters()">
       <select id="catFilter" onchange="applyFilters()">
         <option value="">Todas las categorías</option>
       </select>
       <select id="statusFilter" onchange="applyFilters()">
         <option value="">Todos los estados</option>
-        <option value="pending">⏳ Pendientes aprobación</option>
-        <option value="1">✅ Activos</option>
-        <option value="0">⏸ Inactivos</option>
+        <option value="pending">Por aprobar</option>
+        <option value="1">Activos</option>
+        <option value="0">Inactivos</option>
       </select>
       <span id="filterCount" style="font-size:.82rem;color:var(--muted)"></span>
     </div>
 
-    <div style="background:white;border-radius:var(--radius);border:1px solid var(--border);overflow:hidden">
-      <div style="display:grid;grid-template-columns:56px 1fr auto auto auto;gap:12px;padding:10px 16px;background:var(--off-white);border-bottom:1px solid var(--border)">
-        <div></div>
-        <div style="font-size:.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">Negocio</div>
-        <div style="font-size:.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">Estado</div>
-        <div style="font-size:.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">Delivery</div>
-        <div style="font-size:.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)">Acciones</div>
-      </div>
-      <div id="bizList"><div class="loading-state"><div class="spinner"></div></div></div>
-    </div>
+    <button type="button" id="pendBiz" onclick="showPendingBiz()" style="display:none;width:100%;text-align:left;margin:0 0 14px;padding:14px 16px;border:0;border-radius:16px;background:#fdebc8;color:#6b3a00;font:inherit;font-size:.92rem;font-weight:700;cursor:pointer"></button>
+    <div class="ad-list" id="bizList"><div class="ad-empty">Cargando…</div></div>
+    <div class="pagination" id="pagination"></div>
   </main>
 </div>
-    <div class="pagination" id="pagination"></div>
 
 <script src="../assets/js/app.js?v=202610222210"></script>
 <script>
@@ -136,7 +136,7 @@ function applyFilters() {
     var mQ = !q || (b.name||'').toLowerCase().includes(q) || (b.owner_name||'').toLowerCase().includes(q) || (b.city||'').toLowerCase().includes(q);
     var mC = !cat || String(b.category_id) === cat;
     var mS = st==='' ||
-             (st==='pending' && !b.is_active && !b.is_verified) ||
+             (st==='pending' && isPendingBiz(b)) ||
              (st==='1' && b.is_active) ||
              (st==='0' && !b.is_active && b.is_verified);
     return mQ && mC && mS;
@@ -164,80 +164,69 @@ function renderPagination(total) {
     el.innerHTML = html;
   });
 }
-function goPage(p){var pages=Math.ceil(filtered.length/perPage);if(p<1||p>pages)return;page=p;renderTable(filtered.slice((page-1)*perPage, page*perPage));window.scrollTo(0,0);}
+function goPage(p, stay){var pages=Math.ceil(filtered.length/perPage);if(p<1||p>pages)return;page=p;renderPagination(filtered.length);renderTable(filtered.slice((page-1)*perPage, page*perPage));if(!stay)window.scrollTo(0,0);}
 
 async function init() {
   const [bizRes, catRes] = await Promise.all([APP.get('/admin/businesses'), APP.get('/categories')]);
-  allBiz = bizRes?.data || [];
+  // Mismo orden que ven los clientes: por aprobar, destacados y posición
+  allBiz = (bizRes?.data || []).sort(function(a, b){ return (isPendingBiz(b) - isPendingBiz(a)) || (+b.is_active - +a.is_active) || (+b.is_featured - +a.is_featured) || ((+a.sort_order||0) - (+b.sort_order||0)) || String(a.name).localeCompare(String(b.name)); });
+  var np = allBiz.filter(isPendingBiz).length, pb = document.getElementById('pendBiz');
+  pb.style.display = np ? 'block' : 'none'; pb.textContent = np === 1 ? 'Hay 1 negocio por aprobar. Ver' : 'Hay ' + np + ' negocios por aprobar. Ver';
   document.getElementById('totalBadge').textContent = allBiz.length + ' negocios';
 
   const catSel = document.getElementById('catFilter');
-  (catRes.data||[]).forEach(c => {
+  if (catSel.options.length === 1) (catRes?.data||[]).forEach(c => {
     const opt = document.createElement('option');
     opt.value = c.id; opt.textContent = c.name;
     catSel.appendChild(opt);
   });
-  filtered = allBiz.slice(); applyFilters();
+  if (np && new URLSearchParams(location.search).get('pendientes') && !window._pb) { window._pb = true; showPendingBiz(); return; }
+  var keep = page; applyFilters(); if (keep > 1) goPage(keep, true);
 }
 
-function filterTable() {
-  const q      = document.getElementById('searchInput').value.toLowerCase();
-  const cat    = document.getElementById('catFilter').value;
-  const status = document.getElementById('statusFilter').value;
-  const filtered = allBiz.filter(b => {
-    const matchQ = !q || b.name.toLowerCase().includes(q) || (b.owner_name||'').toLowerCase().includes(q);
-    const matchC = !cat || b.category_id == cat;
-    const matchS = status === '' || b.is_active == status;
-    return matchQ && matchC && matchS;
-  });
-  renderTable(filtered);
+var openBiz = null; // negocio con las opciones abiertas
+function isPendingBiz(b) { return !+b.is_active && !+b.is_verified; }
+function showPendingBiz() { document.getElementById('searchQ').value = ''; document.getElementById('catFilter').value = ''; document.getElementById('statusFilter').value = 'pending'; applyFilters(); }
+function moreBiz(id) { openBiz = openBiz === id ? null : id; document.querySelectorAll('.bz').forEach(function(r){ var on = +r.dataset.id === openBiz; r.classList.toggle('open', on); r.querySelector('[data-more]').setAttribute('aria-expanded', on); }); }
+async function approveBiz(id, btn) {
+  btn.disabled = true;
+  const res = await APP.put(`/businesses/${id}`, { is_active: 1, is_verified: 1 });
+  if (res?.success) { APP.toast('Negocio aprobado. Le avisamos al dueño.'); init(); }
+  else { btn.disabled = false; APP.toast(res?.message || 'No se pudo aprobar', 'error'); }
 }
 
 function renderTable(list) {
-  const container = document.getElementById('bizGrid') || document.getElementById('bizList');
-  if (!list.length) { container.innerHTML = '<div class="empty-state"><p>Sin resultados</p></div>'; return; }
-  container.innerHTML = list.map((b, idx) => `
-    <div class="biz-table-row ${b.is_featured ? 'biz-featured' : ''}">
-      <div class="biz-avatar">
-        ${b.logo ? `<img src="${APP.esc(b.logo)}" alt="">` : '🏪'}
-      </div>
-      <div class="biz-info">
-        <div class="biz-info-name">
-          ${b.is_featured ? '<span title="Destacado">⭐ </span>' : ''}${APP.esc(b.name)}
+  const container = document.getElementById('bizList');
+  if (!list.length) { container.innerHTML = '<div class="ad-empty">Sin resultados</div>'; return; }
+  container.innerHTML = list.map(b => {
+    const pend = isPendingBiz(b);
+    return `<div class="bz${openBiz === b.id ? ' open' : ''}" data-id="${b.id}">
+      <div class="bz-t">
+        <div class="ad-av">${b.logo ? `<img src="${APP.esc(b.logo)}" alt="">` : APP.esc(String(b.name||'N').trim().charAt(0).toUpperCase())}</div>
+        <div class="ad-main">
+          <div class="bz-n">${APP.esc(b.name)}</div>
+          <div class="bz-s">${APP.esc(b.category_name)}, de ${APP.esc(b.owner_name)}</div>
+          <div class="bz-s">${[b.city, +b.accepts_delivery ? 'Hace delivery' : 'Sin delivery', +b.is_featured ? 'Destacado' : '', +b.cash_on_delivery ? 'Pago en efectivo' : ''].filter(Boolean).map(APP.esc).join(', ')}</div>
         </div>
-        <div class="biz-info-sub">${APP.esc(b.category_name)} · ${APP.esc(b.owner_name)}</div>
-        ${b.city ? `<div class="biz-info-sub">📍 ${APP.esc(b.city)}${b.zone?', '+APP.esc(b.zone):''}</div>` : ''}
+        <span class="ad-st ${pend ? 's-pendiente' : +b.is_active ? 'on' : 'off'}">${pend ? 'Por aprobar' : +b.is_active ? 'Activo' : 'Inactivo'}</span>
       </div>
-      <div class="biz-badges">
-        <span class="badge ${b.is_active?'badge-done':'badge-cancel'}">${b.is_active?'Activo':'Inactivo'}</span>
-        ${b.accepts_delivery ? '<span class="badge badge-delivery">🛵</span>' : ''}
-        ${b.cash_on_delivery ? '<span class="badge" style="background:#fff8e1;color:#b45309">💵 Pago en efectivo</span>' : ''}
+      <div class="bz-a">
+        ${pend ? `<button type="button" class="go" onclick="approveBiz(${b.id},this)">Aprobar</button>` : ''}
+        <button type="button" onclick="connectAsBiz(${b.user_id})">Entrar al panel</button>
+        <button type="button" onclick="editBiz(${b.id})">Editar</button>
+        ${pend ? '' : `<button type="button" onclick="toggleActive(${b.id}, ${+b.is_active})">${+b.is_active ? 'Desactivar' : 'Activar'}</button>`}
+        <button type="button" data-more aria-expanded="${openBiz === b.id}" onclick="moreBiz(${b.id})">Más</button>
       </div>
-      <div class="biz-order-btns">
-        <button onclick="moveUp(${b.id}, ${b.sort_order||0})" style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:.8rem">▲</button>
-        <input type="number" value="${b.sort_order||0}" onchange="setOrder(${b.id}, this.value)" style="width:42px;text-align:center;font-size:.78rem;padding:4px 2px;border:1px solid var(--border);border-radius:6px">
-        <button onclick="moveDown(${b.id}, ${b.sort_order||0})" style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:.8rem">▼</button>
+      <div class="bz-m">
+        <button type="button" aria-pressed="${!!+b.is_featured}" onclick="toggleFeatured(${b.id}, ${+b.is_featured})">Destacado</button>
+        <button type="button" aria-pressed="${!!+b.is_verified}" onclick="toggleVerify(${b.id}, ${+b.is_verified})">Verificado</button>
+        <button type="button" aria-pressed="${!!+b.cash_on_delivery}" onclick="toggleCashOnDelivery(${b.id}, ${+b.cash_on_delivery})">Pago en efectivo</button>
+        <label>Posición <input type="number" min="0" inputmode="numeric" value="${+b.sort_order||0}" onchange="setOrder(${b.id}, this.value)"></label>
+        ${+b.is_active ? `<button type="button" onclick="viewBiz(${b.id})">Ver página</button>` : ''}
+        <button type="button" class="del" onclick="deleteBiz(${b.id})">Eliminar</button>
       </div>
-      <div class="action-group">
-        <button class="icon-btn" onclick="toggleFeatured(${b.id}, ${b.is_featured})" title="${b.is_featured?'Quitar destacado':'Destacar'}" style="${b.is_featured?'background:#fff8e1;border-color:#ffe082;':''}">
-          ${b.is_featured?'⭐':'☆'}
-        </button>
-        <button class="icon-btn" onclick="editBiz(${b.id})" title="Editar">✏️</button>
-        <button class="icon-btn" onclick="viewBiz(${b.id})" title="Ver">👁</button>
-        <button class="icon-btn" onclick="connectAsBiz(${b.user_id})" title="Conectar como negocio" style="background:#e0f2fe;border-color:#7dd3fc;font-size:.75rem;padding:4px 8px;width:auto;border-radius:6px">Entrar al panel</button>
-        <button class="icon-btn ${b.is_verified?'':'success'}" onclick="toggleVerify(${b.id}, ${b.is_verified})">
-          ${b.is_verified?'✓':'✓'}
-        </button>
-        <button class="icon-btn" onclick="toggleCashOnDelivery(${b.id}, ${b.cash_on_delivery})" title="${b.cash_on_delivery?'Desactivar pago en efectivo':'Activar pago en efectivo'}" style="${b.cash_on_delivery?'background:#fff8e1;border-color:#f59e0b;':''}font-size:.75rem;padding:4px 8px;width:auto;border-radius:6px">
-          💵
-        </button>
-        <button class="icon-btn ${b.is_active?'danger':''}" onclick="toggleActive(${b.id}, ${b.is_active})">
-          ${b.is_active?'⏸':'▶'}
-        </button>
-        <button class="icon-btn danger" onclick="deleteBiz(${b.id}, '${b.name.replace(/'/g,'')}')">🗑️</button>
-      </div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
 }
 async function toggleActive(id, current) {
   const res = await APP.put(`/businesses/${id}`, { is_active: current ? 0 : 1 });
@@ -256,24 +245,6 @@ async function setOrder(id, value) {
   const res = await APP.put(`/businesses/${id}`, { sort_order: newOrder });
   if (res?.success) { APP.toast('Posición actualizada'); init(); }
   else APP.toast('Error', 'error');
-}
-
-async function moveUp(id, currentOrder) {
-  var prev = allBiz.filter(function(b){ return (b.sort_order||0) < currentOrder; });
-  if (!prev.length) return;
-  var target = prev.reduce(function(a,b){ return (a.sort_order||0) > (b.sort_order||0) ? a : b; });
-  await APP.put('/businesses/' + id, { sort_order: target.sort_order||0 });
-  await APP.put('/businesses/' + target.id, { sort_order: currentOrder });
-  init();
-}
-
-async function moveDown(id, currentOrder) {
-  var next = allBiz.filter(function(b){ return (b.sort_order||0) > currentOrder; });
-  if (!next.length) return;
-  var target = next.reduce(function(a,b){ return (a.sort_order||0) < (b.sort_order||0) ? a : b; });
-  await APP.put('/businesses/' + id, { sort_order: target.sort_order||0 });
-  await APP.put('/businesses/' + target.id, { sort_order: currentOrder });
-  init();
 }
 
 async function toggleVerify(id, current) {
@@ -316,7 +287,8 @@ async function connectAsBiz(userId) {
   window.location.href = role === 'negocio' ? '/negocio/index.html' : role === 'repartidor' ? '/repartidor/index.html' : role === 'admin' ? '/admin/index.html' : '/cliente/index.html';
 }
 
-async function deleteBiz(id, name) {
+async function deleteBiz(id) {
+  var name = (allBiz.find(function(b){ return b.id == id; }) || {}).name || 'este negocio';
   if (!confirm('¿Eliminar "' + name + '"? Esta acción no se puede deshacer.')) return;
   var res = await fetch('/api/businesses/' + id, {
     method: 'DELETE',

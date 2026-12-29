@@ -52,9 +52,9 @@ class CategoryController {
     public function destroy($id) {
         AuthMiddleware::requireRole('admin');
         // Check if has businesses
-        $stmt = $this->db->prepare("SELECT COUNT(*) FROM businesses WHERE category_id = ? AND is_active = 1");
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM businesses WHERE category_id = ?");
         $stmt->execute([$id]);
-        if ($stmt->fetchColumn() > 0) Response::error('No se puede eliminar: tiene negocios activos asignados', 400);
+        if ($stmt->fetchColumn() > 0) Response::error('No se puede eliminar: tiene negocios asignados. Cámbialos de categoría primero o desactívala.', 409);
         $this->db->prepare("DELETE FROM business_categories WHERE id = ?")->execute([$id]);
         Response::success(null, 'Categoría eliminada');
     }

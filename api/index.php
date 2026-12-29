@@ -25,6 +25,8 @@ require_once __DIR__ . '/controllers/PromotionController.php';
 require_once __DIR__ . '/helpers/PushNotification.php';
 require_once __DIR__ . '/helpers/DeliveryNotice.php';
 require_once __DIR__ . '/helpers/Maintenance.php';
+require_once __DIR__ . '/helpers/PriceGuard.php';
+require_once __DIR__ . '/helpers/AdminNotice.php';
 require_once __DIR__ . '/helpers/Mailer.php';
 require_once __DIR__ . '/controllers/ProductCategoryController.php';
 require_once __DIR__ . '/controllers/DeliveryZoneController.php';
@@ -189,25 +191,6 @@ try {
             if ($promoId  && $method === 'PUT')                              { $pc->update($promoId, $body); break; }
             if ($promoId  && $method === 'DELETE')                           { $pc->destroy($promoId); break; }
             Response::notFound();
-            break;
-        case 'reset-data':
-            $rUser = AuthMiddleware::requireRole('admin');
-            if ($method !== 'POST') Response::error('Método no permitido', 405);
-            if (($body['confirm'] ?? '') !== 'CONFIRMAR_RESET') Response::error('Confirmación inválida', 400);
-            $rDb = Database::connect();
-            $rDb->exec("SET FOREIGN_KEY_CHECKS = 0");
-            $rTables = ['order_status_log','order_messages','order_items','deliveries','notifications','email_verifications','orders'];
-            $rCleaned = [];
-            foreach ($rTables as $rT) {
-                if ($rDb->query("SHOW TABLES LIKE '{$rT}'")->fetch()) {
-                    $rDb->exec("DELETE FROM `{$rT}`");
-                    try { $rDb->exec("ALTER TABLE `{$rT}` AUTO_INCREMENT = 1"); } catch(Exception $e) {}
-                    $rCleaned[] = $rT;
-                }
-            }
-            $rDb->exec("SET FOREIGN_KEY_CHECKS = 1");
-            error_log("[RESET] Admin {$rUser['id']} limpió datos de prueba: " . implode(',', $rCleaned));
-            Response::success(['cleaned' => $rCleaned], 'Base de datos limpiada correctamente.');
             break;
         case 'auth':
             $ctrl   = new AuthController();
@@ -386,17 +369,6 @@ try {
             break;
 
         // ── ADMIN ────────────────────────────────────────────
-        case 'test-avisos':
-            try {
-                AuthMiddleware::requireRole('admin');
-                $db = Database::connect();
-                $stmt = $db->query("SELECT * FROM admin_avisos ORDER BY created_at DESC LIMIT 30");
-                Response::success($stmt->fetchAll());
-            } catch (\Throwable $e) {
-                Response::error('CAUGHT: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine(), 500);
-            }
-            break;
-
         case 'impersonate':
             if ($method !== 'POST') Response::error('Método no permitido', 405);
             AuthMiddleware::requireRole('admin');
@@ -441,6 +413,8 @@ try {
                 $userCtrl->adminUpdate($adminUserId, $body);
                 break;
             }
+            if ($action === 'users' && !$adminUserId && $method === 'GET')  { $userCtrl->adminList(); break; }
+            if ($action === 'users' && !$adminUserId && $method === 'POST') { $userCtrl->adminCreate($body); break; }
             if ($action === 'users' && $adminUserId && $method === 'DELETE') {
                 $userCtrl->adminDelete($adminUserId);
                 break;
@@ -461,8 +435,50 @@ try {
             if ($action === 'categories' && $catId && $method === 'PUT')    { $catCtrl->update($catId, $body); break; }
             if ($action === 'categories' && $catId && $method === 'DELETE') { $catCtrl->destroy($catId); break; }
 
-            // DELETE /api/admin/orders/{id}
+            // GET /api/admin/businesses/{id}
+            if ($action === 'businesses' && isset($parts[2]) && is_numeric($parts[2]) && $method === 'GET') { (new BusinessController())->adminShow((int)$parts[2]); break; }
+
             $adminOrderId = isset($parts[2]) && is_numeric($parts[2]) ? (int)$parts[2] : null;
+
+            // GET /api/admin/orders?desde=AAAA-MM-DD — lista ligera y sin tope, para reportes y buscador
+            if ($action === 'orders' && !$adminOrderId && $method === 'GET' && isset($_GET['desde'])) {
+                AuthMiddleware::requireRole('admin');
+                $desde = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['desde']) ? $_GET['desde'] : '2000-01-01';
+                $st = Database::connect()->prepare("SELECT o.id, o.order_number, o.client_id, o.business_id, o.delivery_type, o.status, o.subtotal, o.service_fee, o.delivery_fee, o.total, o.cancel_reason, o.business_response, o.created_at, o.updated_at, b.name AS business_name, u.name AS client_name,
+                    IF(o.status = 'cancelado', EXISTS(SELECT 1 FROM order_status_log l WHERE l.order_id = o.id AND l.status = 'cancelado' AND l.message LIKE 'Cancelado por el cliente%'), 0) AS by_client
+                    FROM orders o JOIN businesses b ON o.business_id = b.id JOIN users u ON o.client_id = u.id WHERE o.created_at >= ? OR o.updated_at >= ? ORDER BY o.created_at DESC");
+                $st->execute([$desde, $desde]);
+                Response::success($st->fetchAll());
+            }
+
+            // POST /api/admin/orders/{id}/avisar — recordarle al negocio que acepte el pedido
+            if ($action === 'orders' && $adminOrderId && ($parts[3] ?? '') === 'avisar' && $method === 'POST') {
+                AuthMiddleware::requireRole('admin');
+                $db = Database::connect();
+                $st = $db->prepare("SELECT o.status, o.order_number, o.created_at, b.user_id, b.name FROM orders o JOIN businesses b ON b.id = o.business_id WHERE o.id = ?");
+                $st->execute([$adminOrderId]); $o = $st->fetch();
+                if (!$o) Response::notFound('Pedido no encontrado');
+                if ($o['status'] !== 'pendiente') Response::error('El negocio ya respondió este pedido', 409);
+                if (!Security::checkRateLimit('pedido:' . $adminOrderId, 'admin-avisar', 1, 45)) Response::error('Ya le avisaste hace un momento. Espera un minuto para avisar de nuevo.', 429);
+                $mins = max(0, (int)round((time() - strtotime($o['created_at'])) / 60)); $num = preg_replace('/^PED-/', '', $o['order_number']);
+                $title = '⏰ Tienes un pedido sin responder';
+                $msg = "El pedido #{$num} " . ($mins < 1 ? 'acaba de llegar' : ($mins < 120 ? "lleva {$mins} min esperando" : 'lleva mucho tiempo esperando')) . '. El cliente está pendiente, por favor respóndelo.';
+                $db->prepare("INSERT INTO notifications (user_id, type, title, message, data) VALUES (?,?,?,?,?)")->execute([$o['user_id'], 'reminder_accept', $title, $msg, json_encode(['url' => '/negocio/index.html', 'order_id' => $adminOrderId])]);
+                PushNotification::send((int)$o['user_id'], $title, $msg, '/negocio/index.html');
+                Response::success(null, 'Aviso enviado a ' . $o['name']);
+            }
+
+            // POST /api/admin/orders/{id}/liberar — quitar el repartidor y dejar la entrega disponible
+            if ($action === 'orders' && $adminOrderId && ($parts[3] ?? '') === 'liberar' && $method === 'POST') {
+                AuthMiddleware::requireRole('admin');
+                $st = Database::connect()->prepare("SELECT id FROM deliveries WHERE order_id = ? AND status IN ('asignado','recogido') ORDER BY id DESC LIMIT 1");
+                $st->execute([$adminOrderId]); $did = (int)$st->fetchColumn();
+                if (!$did) Response::error('Este pedido no tiene un repartidor asignado', 409);
+                (new DeliveryController())->release($did);
+                break;
+            }
+
+            // DELETE /api/admin/orders/{id}
             if ($action === 'orders' && $adminOrderId && $method === 'DELETE') { $ctrl->deleteOrder($adminOrderId); break; }
 
             // Avisos a negocios
@@ -507,28 +523,7 @@ try {
                 break;
             }
 
-            // POST /api/admin/reset-data — limpiar datos de prueba
-            if ($action === 'reset-data' && $method === 'POST') { $ctrl->resetData($body); break; }
             if ($action === 'deliveries' && $method === 'GET') { $ctrl->deliveries(); break; }
-            if ($action === 'impersonate' && $method === 'POST') {
-                AuthMiddleware::requireRole('admin');
-                $targetId = (int)($body['user_id'] ?? 0);
-                if (!$targetId) Response::error('user_id requerido', 400);
-                $db = Database::connect();
-                $stmt = $db->prepare("SELECT u.*, r.name as role FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ? AND u.is_active = 1 LIMIT 1");
-                $stmt->execute([$targetId]);
-                $user = $stmt->fetch();
-                if (!$user) Response::error('Usuario no encontrado', 404);
-                // Crear sesión temporal (8 horas)
-                $token = bin2hex(random_bytes(32));
-                $expires = date('Y-m-d H:i:s', time() + 28800);
-                $db->prepare("INSERT INTO user_sessions (user_id, token, ip_address, user_agent, expires_at) VALUES (?,?,?,?,?)")
-                   ->execute([$user['id'], $token, $_SERVER['REMOTE_ADDR'] ?? '', 'Admin-Impersonate', $expires]);
-                $userPayload = ['id' => $user['id'], 'name' => $user['name'], 'email' => $user['email'], 'role' => $user['role'], 'role_id' => $user['role_id'], 'phone' => $user['phone'] ?? ''];
-                Response::success(['token' => $token, 'user' => $userPayload]);
-                break;
-            }
-
             // GET /api/admin/rain-mode
             if ($action === 'rain-mode' && $method === 'GET') {
                 AuthMiddleware::requireRole('admin');
@@ -750,25 +745,6 @@ try {
 
         case 'health':
             Response::success(['status' => 'ok']);
-            break;
-
-        // ── TEST PUSH ─────────────────────────────────────────
-        case 'test-push':
-            AuthMiddleware::requireRole('admin');
-            $uid = isset($_GET['uid']) ? (int)$_GET['uid'] : 0;
-            if (!$uid) Response::error('Falta uid', 400);
-            PushNotification::send($uid, '🔔 Test NuevaExpress', 'Push funcionando correctamente para uid=' . $uid, '/');
-            Response::success(['uid' => $uid], 'Push enviado');
-            break;
-
-        case 'test-email':
-            AuthMiddleware::requireRole('admin');
-            $email = $_GET['email'] ?? '';
-            if (!$email) Response::error('Falta email', 400);
-            require_once __DIR__ . '/helpers/Mailer.php';
-            Mailer::$now = true;
-            $ok = Mailer::orderAccepted($email, 'Usuario de prueba', 'TEST-001', 'Negocio Demo', 15);
-            Response::success(['sent' => $ok, 'to' => $email], $ok ? 'Email enviado' : 'Error al enviar');
             break;
 
         default:

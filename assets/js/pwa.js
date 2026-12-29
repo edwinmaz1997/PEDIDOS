@@ -357,6 +357,7 @@ function dismissInstall() {
     if (t.indexOf('dashboard') > -1) return 'dashboard';
     if (t.indexOf('pedidos') > -1) return 'orders';
     if (t.indexOf('promoci') > -1) return 'tag';
+    if (t.indexOf('notificacion') > -1) return 'bell';
     if (t.indexOf('anuncio') > -1 || t.indexOf('aviso') > -1) return 'megaphone';
     if (t.indexOf('reporte') > -1) return 'chart';
     if (t.indexOf('crear negocio') > -1) return 'plus';
@@ -499,7 +500,7 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
     var n = Math.floor(s / 86400); return n === 1 ? 'Ayer' : 'Hace ' + n + ' días';
   }
   function getUrl(n) { try { var d = n.data ? (typeof n.data === 'string' ? JSON.parse(n.data) : n.data) : {}; return typeof d.url === 'string' && /^\/(?!\/)/.test(d.url) ? d.url : null; } catch (e) { return null; } }
-  var KIND = { new_order: ['bag', 'am'], new_delivery: ['bike', 'am'], order_ready: ['box', 'gr'], order_update: ['box', 'bl'], new_message: ['chat', 'bl'], promotion: ['tag', 'vi'], total_updated: ['wallet', 'gr'], admin_aviso: ['megaphone', 'vi'], anuncio: ['megaphone', 'vi'], order_cancelled: ['ban', 'rd'], reminder_accept: ['clock', 'am'], new_rider: ['bike', 'vi'] };
+  var KIND = { new_order: ['bag', 'am'], new_delivery: ['bike', 'am'], order_ready: ['box', 'gr'], order_update: ['box', 'bl'], new_message: ['chat', 'bl'], promotion: ['tag', 'vi'], total_updated: ['wallet', 'gr'], admin_aviso: ['megaphone', 'vi'], anuncio: ['megaphone', 'vi'], order_cancelled: ['ban', 'rd'], reminder_accept: ['clock', 'am'], new_rider: ['bike', 'vi'], admin_order: ['bag', 'am'], new_business: ['bag', 'vi'] };
   function kind(n) { return KIND[n.type] || ['bell', 'bl']; }
 
   // ── Sonido ──
@@ -547,7 +548,7 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
       var prev = null; try { prev = sessionStorage.getItem('nx_ultimo_' + uid); sessionStorage.setItem('nx_ultimo_' + uid, String(Math.max(last, +prev || 0))); } catch (e) {}
       if (prev === null) return;
       var nw = L.filter(function (n) { return +n.id > +prev && !+n.is_read; }); if (!nw.length) return;
-      var urgent = nw.some(function (n) { return n.type === 'new_order' || n.type === 'new_delivery' || n.type === 'reminder_accept'; });
+      var urgent = nw.some(function (n) { return n.type === 'new_order' || n.type === 'admin_order' || n.type === 'new_delivery' || n.type === 'reminder_accept'; });
       if (soundOn()) { ring(urgent ? 3 : 1); if (navigator.vibrate) try { navigator.vibrate(urgent ? [300, 150, 300, 150, 300] : [200]); } catch (e) {} }
       nw.slice(0, 3).reverse().forEach(banner);
       ['nx-bell', 'cxBell', 'nxTopBell'].forEach(function (id) { var b = document.getElementById(id); if (b) { b.classList.remove('nxa-ring'); void b.offsetWidth; b.classList.add('nxa-ring'); } });
@@ -667,7 +668,7 @@ function nxToast(m, bad) {
 }
 // ── Sistema de actualización de app ─────────────────────────
 (function() {
-  var APP_VERSION = '1.0.21'; // Incrementar en cada deploy importante
+  var APP_VERSION = '1.0.22'; // Incrementar en cada deploy importante
   var stored = localStorage.getItem('nx_app_version');
 
   function forceUpdateFn() {

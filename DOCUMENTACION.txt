@@ -162,7 +162,6 @@ Hosting:
 │   │   │   - deleteOrder()     DELETE /api/admin/orders/{id}
 │   │   │   - sendAviso()       POST /api/admin/avisos (notifica todos negocios)
 │   │   │   - getAvisos()       GET /api/admin/avisos (historial)
-│   │   │   - resetData()       POST /api/admin/reset-data
 │   │   │
 │   │   ├── AuthController.php
 │   │   │   - login()           POST /api/auth/login

@@ -121,9 +121,42 @@ class UserController {
         $stmt->execute([$id]);
         if (!$stmt->fetch()) Response::notFound('Usuario no encontrado');
 
+        // Con historial no se borra: se perderían pedidos y reportes
+        foreach (["SELECT 1 FROM orders WHERE client_id = ? LIMIT 1" => 'tiene pedidos', "SELECT 1 FROM businesses WHERE user_id = ? LIMIT 1" => 'es dueño de un negocio', "SELECT 1 FROM deliveries WHERE repartidor_id = ? LIMIT 1" => 'tiene entregas'] as $sql => $why) {
+            $st = $this->db->prepare($sql); $st->execute([$id]);
+            if ($st->fetchColumn()) Response::error("No se puede eliminar porque {$why}. Puedes desactivarlo para que ya no pueda entrar.", 409);
+        }
+        try {
+            $this->db->prepare("DELETE FROM users WHERE id = ?")->execute([$id]);
+        } catch (\Throwable $e) {
+            error_log('eliminar usuario: ' . $e->getMessage());
+            Response::error('No se puede eliminar porque tiene información relacionada. Puedes desactivarlo.', 409);
+        }
         $this->db->prepare("DELETE FROM user_sessions WHERE user_id = ?")->execute([$id]);
-        $this->db->prepare("DELETE FROM users WHERE id = ?")->execute([$id]);
         Response::success(null, 'Usuario eliminado');
+    }
+
+    // GET /api/admin/users — sin contraseñas cifradas ni datos internos
+    public function adminList(): void {
+        AuthMiddleware::requireRole('admin');
+        $rows = $this->db->query("SELECT u.*, r.name AS role FROM users u JOIN roles r ON u.role_id = r.id ORDER BY u.created_at DESC")->fetchAll();
+        foreach ($rows as &$u) unset($u['password_hash']);
+        Response::success($rows);
+    }
+
+    // POST /api/admin/users — el administrador crea la cuenta del dueño de un negocio, sin código por correo
+    public function adminCreate(array $body): void {
+        AuthMiddleware::requireRole('admin');
+        $name = trim($body['name'] ?? ''); $email = trim($body['email'] ?? ''); $phone = trim($body['phone'] ?? ''); $pass = (string)($body['password'] ?? '');
+        $role = in_array($body['role'] ?? '', ['cliente', 'negocio', 'repartidor'], true) ? $body['role'] : 'negocio';
+        if (mb_strlen($name) < 2) Response::error('El nombre es requerido', 422);
+        if (!Security::validateEmail($email)) Response::error('El correo no es válido', 422);
+        if ($phone !== '' && !Security::validatePhone($phone)) Response::error('El teléfono no es válido', 422);
+        if (strlen($pass) < 8 || !preg_match('/[A-Z]/', $pass) || !preg_match('/[0-9]/', $pass)) Response::error('La contraseña debe tener al menos 8 caracteres, una mayúscula y un número', 422);
+        $st = $this->db->prepare("SELECT id FROM users WHERE email = ?"); $st->execute([$email]);
+        if ($st->fetch()) Response::error('Ya existe una cuenta con ese correo', 409);
+        $this->db->prepare("INSERT INTO users (role_id, name, email, phone, password_hash, is_active) SELECT id, ?, ?, ?, ?, 1 FROM roles WHERE name = ?")->execute([$name, $email, $phone ?: null, Security::hashPassword($pass), $role]);
+        Response::success(['id' => (int)$this->db->lastInsertId()], 'Usuario creado', 201);
     }
 
     public function searchClients(): void {

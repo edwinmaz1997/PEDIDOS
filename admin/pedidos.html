@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/main.css?v=202610222210">
-<link rel="stylesheet" href="/assets/css/admin.css?v=202611132030">
+<link rel="stylesheet" href="/assets/css/admin.css?v=202612290500">
 <style>
 .filter-bar { display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap; }
 .filter-bar input,.filter-bar select { padding:9px 14px; border:1.5px solid var(--border); border-radius:var(--radius-sm); font-family:'Plus Jakarta Sans',system-ui,'Segoe UI',Roboto,sans-serif; font-size:.9rem; outline:none; background:white; }
@@ -39,9 +39,16 @@
     </div>
     <ul class="sidebar-nav">
       <li><a href="index.html">📊 Dashboard</a></li>
+      <li><a href="pedidos.html" class="active">📋 Pedidos</a></li>
       <li><a href="negocios.html">🏪 Negocios</a></li>
       <li><a href="usuarios.html">👥 Usuarios</a></li>
-      <li><a href="pedidos.html" class="active">📋 Pedidos</a></li>
+      <li><a href="categorias.html">🏷️ Categorías</a></li>
+      <li><a href="promociones.html">🏷️ Promociones</a></li>
+      <li><a href="avisos.html">📢 Avisos</a></li>
+      <li><a href="reportes.html">📊 Reportes</a></li>
+      <li><a href="pagos-negocios.html">💸 Pagos a negocios</a></li>
+      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="diagnostico.html">🩺 Notificaciones</a></li>
       <li><a href="#" onclick="APP.logout()">🚪 Salir</a></li>
     </ul>
   </aside>
@@ -82,6 +89,7 @@
 </div>
 
 <script src="../assets/js/app.js?v=202610222210"></script>
+<script src="/assets/js/admin-pedido.js?v=202612290500"></script>
 <script>
   // Recover token from URL hash if localStorage is empty
   (function() {
@@ -106,9 +114,18 @@ var adminUser  = JSON.parse(localStorage.getItem('nuevaexpress_user') || '{}');
 if (!localStorage.getItem('nuevaexpress_token') || adminUser.role !== 'admin') { window.location.href = '/cliente/login.html'; }
 let allOrders = [];
 
-async function init() {
-  const res = await APP.get('/admin/orders');
-  allOrders = res?.data || [];
+// La primera vez se carga todo; después solo se piden los cambios recientes
+async function init(full) {
+  var d = new Date(Date.now() - 2 * 86400000), since = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  var first = full === true || !allOrders.length, res;
+  try { res = await APP.get('/admin/orders?desde=' + (first ? '2000-01-01' : since)); } catch (e) { res = null; }
+  if (!res || !res.success) { if (first) document.getElementById('ordersBody').innerHTML = '<div class="ad-empty">No se pudieron cargar los pedidos. Se reintentará en unos segundos.</div>'; return; }
+  if (first) allOrders = res.data || [];
+  else {
+    var map = {}; (res.data || []).forEach(function(o){ map[o.id] = o; });
+    allOrders = allOrders.map(function(o){ var n = map[o.id]; if (n) delete map[o.id]; return n || o; });
+    allOrders = Object.keys(map).map(function(k){ return map[k]; }).concat(allOrders).sort(function(a, b){ return b.id - a.id; });
+  }
 
   // Compute revenue summary
   const active = allOrders.filter(o => o.status !== 'cancelado');
@@ -119,10 +136,10 @@ async function init() {
   document.getElementById('rDeliveries').textContent = allOrders.filter(o=>o.delivery_type==='delivery').length;
   document.getElementById('rPending').textContent = allOrders.filter(o=>o.status==='pendiente').length;
 
-  renderTable(allOrders);
+  filterTable(true);
 }
 
-function filterTable() {
+function filterTable(keep) {
   const q = document.getElementById('searchInput').value.toLowerCase();
   const status = document.getElementById('statusFilter').value;
   const type   = document.getElementById('typeFilter').value;
@@ -132,7 +149,8 @@ function filterTable() {
     const mT = !type || o.delivery_type === type;
     return mQ && mS && mT;
   });
-  renderTable(filtered);
+  var p = ordPage; renderTable(filtered);
+  if (keep === true && p > 1) { ordPage = p; drawOrders(); } // al actualizar conserva la página
 }
 
 function adTypeIcon(t){ var p = t==='delivery' ? '<circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>' : t==='dine_in' ? '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>' : '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'; return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>'; }
@@ -158,18 +176,19 @@ function drawOrders() {
   document.getElementById('pagination').innerHTML = adPager(ordPage, pages, ordList.length, 'goOrdPage', 'pedidos');
   if (!page.length) { body.innerHTML = '<div class="ad-empty">Sin resultados</div>'; return; }
   body.innerHTML = page.map(o => `
-    <div class="ad-row" style="cursor:default">
+    <div class="ad-row" onclick="NXPedido.open(${o.id})">
       <div class="ad-av" title="${adTypeLabel(o.delivery_type)}">${adTypeIcon(o.delivery_type)}</div>
       <div class="ad-main">
         <div class="ad-t"><span class="ad-name">${APP.esc(o.client_name||'Cliente')}</span></div>
         <div class="ad-s"><b>${APP.esc(o.business_name||'')}</b> · #${APP.esc(String(o.order_number||'').replace(/^PED-/,''))}</div>
-        <div class="ad-s">${adShortDate(o.created_at)} · Tarifa <b style="color:#15803d">+${APP.money(o.service_fee)}</b>${parseFloat(o.delivery_fee)>0?' · Envío '+APP.money(o.delivery_fee):''}</div>
+        <div class="ad-s">${o.status==='pendiente' && NXPedido.mins(o)<1440 ? '<b style="color:#a65300">'+NXPedido.wait(NXPedido.mins(o))+'</b>' : adShortDate(o.created_at)} · Tarifa <b style="color:#15803d">+${APP.money(o.service_fee)}</b>${parseFloat(o.delivery_fee)>0?' · Envío '+APP.money(o.delivery_fee):''}</div>
       </div>
       <div class="ad-r">
-        <div class="ad-amt">${APP.money(o.total)}</div>
+        <div class="ad-amt">${APP.money((+o.subtotal||0)+(+o.delivery_fee||0))}</div>
         <span class="ad-st s-${o.status}">${(APP.statusLabel[o.status]||o.status).replace(/^[^A-Za-zÁÉÍÓÚÑáéíóúñ]+/,'')}</span>
-        <div class="ad-acts">
-          ${o.delivery_type==='delivery' && !['entregado','cancelado'].includes(o.status) ? `<button class="ad-ib warn" onclick="releaseDelivery(${o.id})" title="Liberar repartidor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>` : ''}
+        <div class="ad-acts" onclick="event.stopPropagation()">
+          ${o.status==='pendiente' ? `<button class="ap-pa" style="min-height:32px;padding:0 12px;font-size:.78rem" onclick="NXPedido.avisar(${o.id},this)">Avisar</button>` : ''}
+          ${o.delivery_type==='delivery' && ['aceptado','en_preparacion','listo','en_camino'].includes(o.status) ? `<button class="ad-ib warn" onclick="releaseDelivery(${o.id})" title="Liberar repartidor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>` : ''}
           <button class="ad-ib danger" onclick="deleteOrder(${o.id},'${(o.order_number||'').replace(/'/g,'')}')" title="Eliminar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg></button>
         </div>
       </div>
@@ -179,23 +198,11 @@ function drawOrders() {
 
 async function releaseDelivery(orderId) {
   if (!confirm('¿Liberar el repartidor? El pedido quedará disponible de nuevo.')) return;
-  // Find delivery by order_id
-  var res = await fetch('/api/admin/orders', {
-    headers: { 'Authorization': 'Bearer ' + localStorage.getItem('nuevaexpress_token') }
-  }).then(r=>r.json());
-  // Get deliveries
-  var dRes = await fetch('/api/deliveries', {
-    headers: { 'Authorization': 'Bearer ' + localStorage.getItem('nuevaexpress_token') }
-  }).then(r=>r.json());
-  var all = (dRes.data?.available||[]).concat(dRes.data?.mine||[]);
-  var d = all.find(function(x){ return x.order_id == orderId; });
-  if (!d) { APP.toast('No se encontró la entrega','error'); return; }
-  var r2 = await fetch('/api/deliveries/'+d.id+'/release', {
-    method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+localStorage.getItem('nuevaexpress_token')},
-    body:JSON.stringify({})
-  }).then(r=>r.json());
-  if (r2.success) { APP.toast('Pedido liberado — disponible para repartidores'); init(); }
-  else APP.toast(r2.message||'Error','error');
+  try {
+    var r = await APP.post('/admin/orders/' + orderId + '/liberar', {});
+    APP.toast(r && r.success ? 'Repartidor liberado. La entrega está disponible.' : (r && r.message) || 'No se pudo liberar', r && r.success ? 'success' : 'error');
+    if (r && r.success) init();
+  } catch (e) { APP.toast('Sin conexión. Intenta de nuevo.', 'error'); }
 }
 
 async function deleteOrder(id, num) {
@@ -204,10 +211,15 @@ async function deleteOrder(id, num) {
     method: 'DELETE',
     headers: { 'Authorization': 'Bearer ' + localStorage.getItem('nuevaexpress_token') }
   }).then(function(r){ return r.json(); });
-  if (res.success) { APP.toast('Pedido eliminado'); init(); }
+  if (res.success) { APP.toast('Pedido eliminado'); init(true); }
   else APP.toast(res.message || 'Error', 'error');
 }
 
+var _qs = new URLSearchParams(location.search);
+if (_qs.get('estado')) document.getElementById('statusFilter').value = _qs.get('estado');
+if (+_qs.get('pedido')) { NXPedido.open(+_qs.get('pedido')); history.replaceState(null, '', location.pathname); }
+window.nxPedidoCambio = init;
+window.addEventListener('nx:aviso', function(){ init(); });
 init();
 setInterval(function(){ if (!document.hidden) init(); }, 30000);
 </script>

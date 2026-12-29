@@ -46,13 +46,16 @@
     </div>
     <ul class="sidebar-nav">
       <li><a href="index.html">📊 Dashboard</a></li>
+      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="negocios.html" class="active">🏪 Negocios</a></li>
       <li><a href="usuarios.html">👥 Usuarios</a></li>
-      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="categorias.html">🏷️ Categorías</a></li>
-      <li><a href="zonas-entrega.html">🗺️ Zonas de Entrega</a></li>
-      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="promociones.html">🏷️ Promociones</a></li>
+      <li><a href="avisos.html">📢 Avisos</a></li>
       <li><a href="reportes.html">📊 Reportes</a></li>
+      <li><a href="pagos-negocios.html">💸 Pagos a negocios</a></li>
+      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="diagnostico.html">🩺 Notificaciones</a></li>
       <li><a href="#" onclick="doLogout()">🚪 Salir</a></li>
     </ul>
   </aside>
@@ -75,7 +78,7 @@
         <div>
           <button class="btn-ghost" style="padding:8px 16px;font-size:.85rem" onclick="document.getElementById('logoInput').click()">📷 Subir Logo</button>
           <div style="font-size:.78rem;color:var(--muted);margin-top:4px">JPG, PNG o WebP · Máx 5MB</div>
-          <input type="file" id="logoInput" accept="image/*" onchange="previewLogo(this)">
+          <input type="file" id="logoInput" accept="image/*" style="display:none" onchange="previewLogo(this)">
         </div>
       </div>
 
@@ -84,7 +87,7 @@
         <div style="font-size:2rem;margin-bottom:8px">🖼️</div>
         <div style="font-size:.9rem;font-weight:600">Haz clic para agregar fotos</div>
         <div style="font-size:.8rem;color:var(--muted);margin-top:4px">Puedes seleccionar varias a la vez</div>
-        <input type="file" id="photosInput" accept="image/*" multiple onchange="previewPhotos(this)">
+        <input type="file" id="photosInput" accept="image/*" multiple style="display:none" onclick="event.stopPropagation()" onchange="previewPhotos(this)">
       </div>
       <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
       <div class="photos-preview" id="photosPreview"></div>
@@ -101,14 +104,8 @@
       <div class="form-group"><label>¿Qué ofrecemos?</label><textarea id="f_what_we_offer" rows="2" placeholder="Ceviches, mariscos, comida típica..."></textarea></div>
       <div style="display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap">
         <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:.9rem;margin-top:6px">
-          <input type="checkbox" id="f_delivery" style="width:16px;height:16px" onchange="toggleDeliveryFee()"> Acepta delivery
+          <input type="checkbox" id="f_delivery" style="width:16px;height:16px"> Acepta delivery
         </label>
-        <div id="deliveryFeeWrap" style="display:none">
-          <div class="form-group" style="margin:0">
-            <label style="font-size:.82rem">Tarifa de envío (Q) <span style="font-weight:400;color:var(--muted)">— mínimo Q15</span></label>
-            <input type="number" id="f_delivery_fee" min="15" step="1" value="15" style="width:120px;padding:8px 12px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-family:'Plus Jakarta Sans',system-ui,'Segoe UI',Roboto,sans-serif">
-          </div>
-        </div>
       </div>
     </div>
 
@@ -191,6 +188,7 @@ if (!localStorage.getItem('nuevaexpress_token') || adminUser.role !== 'admin') {
   window.location.href = '/cliente/login.html';
 }
 
+var createdOwner = null;
 var logoFile    = null;
 var photoFiles  = [];
 var uploadedLogoUrl   = null;
@@ -198,11 +196,6 @@ var uploadedPhotoUrls = [];
 
 function getToken() {
   return localStorage.getItem('nuevaexpress_token');
-}
-
-function toggleDeliveryFee() {
-  var checked = document.getElementById('f_delivery').checked;
-  document.getElementById('deliveryFeeWrap').style.display = checked ? 'block' : 'none';
 }
 
 async function init() {
@@ -236,17 +229,12 @@ function previewPhotos(input) {
     reader.onload = function(e) {
       var wrap = document.createElement('div');
       wrap.className = 'photo-thumb';
-      var idx = photoFiles.length - 1;
-      wrap.innerHTML = '<img src="' + e.target.result + '"><button class="photo-thumb-del" onclick="removePhoto(' + idx + ', this.parentElement)">✕</button>';
+      wrap.innerHTML = '<img src="' + e.target.result + '"><button class="photo-thumb-del" type="button">✕</button>';
+      wrap.querySelector('button').onclick = function(){ var i = photoFiles.indexOf(file); if (i >= 0) photoFiles.splice(i, 1); wrap.remove(); };
       document.getElementById('photosPreview').appendChild(wrap);
     };
     reader.readAsDataURL(file);
   });
-}
-
-function removePhoto(idx, el) {
-  photoFiles.splice(idx, 1);
-  el.remove();
 }
 
 async function uploadFile(file, folder) {
@@ -284,7 +272,7 @@ async function createBusiness() {
   if (!ownerName)       { showError('El nombre del propietario es requerido'); return; }
   if (!ownerEmail)      { showError('El email del propietario es requerido'); return; }
   if (!ownerPass)       { showError('La contraseña es requerida'); return; }
-  if (ownerPass.length < 8) { showError('La contraseña debe tener al menos 8 caracteres'); return; }
+  if (ownerPass.length < 8 || !/[A-Z]/.test(ownerPass) || !/[0-9]/.test(ownerPass)) { showError('La contraseña debe tener al menos 8 caracteres, una mayúscula y un número'); return; }
   if (ownerPass !== ownerPass2) { showError('Las contraseñas no coinciden'); return; }
 
   var btn = document.getElementById('submitBtn');
@@ -314,9 +302,11 @@ async function createBusiness() {
 
     // Paso 3: Registrar propietario
     btn.textContent = 'Creando usuario...';
-    var userRes = await fetch('/api/auth/register', {
+    // Si el negocio falló antes, no se vuelve a crear la misma cuenta
+    if (!createdOwner || createdOwner.email !== ownerEmail) {
+    var userRes = await fetch('/api/admin/users', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getToken() },
       body: JSON.stringify({
         name:     ownerName,
         phone:    document.getElementById('owner_phone').value.trim(),
@@ -327,11 +317,12 @@ async function createBusiness() {
     });
     var userData = await userRes.json();
     if (!userData.success) {
-      showError('Error al crear usuario: ' + (userData.message || 'Error'));
+      showError((userData.message || 'No se pudo crear la cuenta del propietario') + '.');
       btn.textContent = 'Crear negocio'; btn.disabled = false;
       return;
     }
-    var newUserId = userData.data.user.id;
+    createdOwner = { email: ownerEmail, id: userData.data.id }; }
+    var newUserId = createdOwner.id;
 
     // Paso 4: Crear negocio con token admin
     btn.textContent = 'Creando negocio...';
@@ -352,7 +343,6 @@ async function createBusiness() {
       longitude:        document.getElementById('f_longitude').value || null,
       google_maps_url:  document.getElementById('f_maps').value      || null,
       accepts_delivery: document.getElementById('f_delivery').checked ? 1 : 0,
-      delivery_fee: parseFloat(document.getElementById('f_delivery_fee').value) || 15,
       logo:             uploadedLogoUrl || null,
     };
 

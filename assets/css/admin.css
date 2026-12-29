@@ -100,3 +100,59 @@
 .md-hours.on .md-sw { background: #7c3aed; }
 .md-hours.on .md-t span { color: #6d28d9; }
 @media (min-width: 561px) and (max-width: 900px) { .md-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+
+/* ── Detalle de pedido ── */
+.ap-bg { position: fixed; inset: 0; z-index: 1200; display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(15,23,42,.5); }
+.ap-bg.on { display: flex; }
+.ap { width: 100%; max-width: 520px; max-height: 92vh; max-height: 92dvh; display: flex; flex-direction: column; background: #fff; border-radius: 22px; overflow: hidden; }
+.ap-h { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 12px; }
+.ap-h h2 { font-size: 1.15rem; font-weight: 800; color: #0f172a; margin: 0; }
+.ap-x { width: 40px; height: 40px; border: 0; border-radius: 12px; background: #f1f5f9; color: #334155; cursor: pointer; display: grid; place-items: center; }
+.ap-x svg { width: 18px; height: 18px; }
+.ap-b { overflow-y: auto; padding: 0 18px 20px; overscroll-behavior: contain; }
+.ap-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: .84rem; color: #475569; padding-bottom: 12px; }
+.ap section { padding: 14px 0; border-top: 1px solid #eef1f6; }
+.ap h3 { font-size: .8rem; font-weight: 700; color: #64748b; margin: 0 0 4px; }
+.ap p { margin: 0; font-size: .95rem; font-weight: 600; color: #0f172a; overflow-wrap: anywhere; }
+.ap small { display: block; font-size: .82rem; color: #64748b; margin-top: 2px; overflow-wrap: anywhere; }
+.ap-pre { white-space: pre-line; font-weight: 500 !important; }
+.ap-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ap-links a, .ap-sec { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: #eaf2fc; color: #1d4f91; font: inherit; font-size: .86rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+.ap-sec { margin-top: 10px; background: #fdecec; color: #a61b1b; }
+.ap-it { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+.ap-it b { font-size: .92rem; white-space: nowrap; color: #0f172a; }
+.ap-bad p { color: #a61b1b; }
+.ap-sum > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: .88rem; color: #475569; }
+.ap-sum .t { font-size: 1.1rem; font-weight: 800; color: #0f172a; padding: 6px 0; }
+.ap-wait { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; margin-bottom: 14px; border-radius: 16px; background: #fdebc8; color: #6b3a00; }
+.ap-wait small { color: #6b3a00; }
+.ap-wait button, .ap-pa { min-height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: #9a4a00; color: #fff; font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; }
+.ap-wait button:disabled, .ap-pa:disabled { opacity: .65; cursor: default; }
+
+/* ── Pedidos sin respuesta ── */
+.ap-pend { margin-bottom: 14px; padding: 14px 16px; border-radius: 18px; background: #fdebc8; color: #6b3a00; }
+.ap-pend h3 { font-size: 1rem; font-weight: 800; margin: 0 0 6px; color: #6b3a00; }
+.ap-p { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.ap-p + .ap-p { border-top: 1px solid rgba(107,58,0,.16); }
+.ap-pi { flex: 1; min-width: 0; padding: 6px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ap-pi b, .ap-pi small, .ap-pi em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-pi b { font-size: .95rem; } .ap-pi small { font-size: .8rem; } .ap-pi em { font-size: .82rem; font-style: normal; font-weight: 700; }
+.ap-p.late em { color: #a61b1b; }
+
+/* ── Negocios ── */
+.bz { padding: 14px 16px; border-top: 1px solid #f1f3f7; } .bz:first-child { border-top: 0; }
+.bz-t { display: flex; align-items: center; gap: 12px; }
+.bz-t .ad-av { width: 46px; height: 46px; overflow: hidden; } .bz-t .ad-av img { width: 100%; height: 100%; object-fit: cover; }
+.bz-n { font-size: .98rem; font-weight: 700; color: #0f172a; overflow-wrap: anywhere; }
+.bz-s { font-size: .8rem; color: #64748b; overflow-wrap: anywhere; }
+.bz-a { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.bz-a button, .bz-m button { min-height: 40px; padding: 0 14px; border: 1px solid #dfe4ec; border-radius: 12px; background: #fff; color: #334155; font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer; }
+.bz-a .go { background: #17864f; border-color: #17864f; color: #fff; }
+.bz-m { display: none; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 12px; border-radius: 14px; background: #f6f8fb; }
+.bz.open .bz-m { display: flex; }
+.bz-m button[aria-pressed=true] { background: #eaf2fc; border-color: #b6d1f2; color: #1d4f91; }
+.bz-m .del { color: #a61b1b; border-color: #f3c6c6; }
+.bz-m label { display: inline-flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 600; color: #334155; }
+.bz-m input { width: 68px; height: 40px; text-align: center; border: 1px solid #dfe4ec; border-radius: 12px; font: inherit; }
+:is(.ap, .ap-pend, .bz) :is(button, a, input):focus-visible { outline: 3px solid #2563b8; outline-offset: 2px; }
+.ap-all { display: inline-flex; align-items: center; min-height: 40px; color: #6b3a00; font-weight: 700; font-size: .88rem; }

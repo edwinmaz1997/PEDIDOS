@@ -30,7 +30,8 @@
 .inactive-badge { background:#fdf0f0; color:var(--danger); font-size:.72rem; padding:2px 8px; border-radius:10px; font-weight:600; margin-left:6px; }
 @media(max-width:480px){
   .cat-grid { grid-template-columns:1fr; }
-  .cat-card { padding:12px; }
+  .cat-card { padding:12px; flex-wrap:wrap; }
+  .cat-card > div:nth-child(2) { flex:1 1 calc(100% - 70px) !important; }
 }
 /* Modal */
 .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:200; display:flex; align-items:center; justify-content:center; padding:16px; }
@@ -57,15 +58,16 @@
     </div>
     <ul class="sidebar-nav">
       <li><a href="index.html">📊 Dashboard</a></li>
+      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="negocios.html">🏪 Negocios</a></li>
       <li><a href="usuarios.html">👥 Usuarios</a></li>
-      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="categorias.html" class="active">🏷️ Categorías</a></li>
-      <li><a href="buscar.html">🔍 Buscador</a></li>
-      <li><a href="reportes.html">📊 Reportes</a></li>
       <li><a href="promociones.html">🏷️ Promociones</a></li>
-      <li><a href="pagos-negocios.html">💸 Pagos a negocios</a></li>
       <li><a href="avisos.html">📢 Avisos</a></li>
+      <li><a href="reportes.html">📊 Reportes</a></li>
+      <li><a href="pagos-negocios.html">💸 Pagos a negocios</a></li>
+      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="diagnostico.html">🩺 Notificaciones</a></li>
       <li><a href="#" onclick="doLogout()">🚪 Salir</a></li>
     </ul>
   </aside>
@@ -233,7 +235,7 @@ function renderCats() {
       '<div class="cat-actions">' +
         '<button class="icon-btn" onclick="openModal(' + c.id + ')" title="Editar">✏️</button>' +
         '<button class="icon-btn" onclick="toggleActive(' + c.id + ',' + c.is_active + ')" title="' + (c.is_active?'Desactivar':'Activar') + '">' + (c.is_active?'⏸':'▶') + '</button>' +
-        '<button class="icon-btn danger" onclick="deleteCat(' + c.id + ',\'' + esc(c.name) + '\')" title="Eliminar">🗑️</button>' +
+        '<button class="icon-btn danger" onclick="deleteCat(' + c.id + ')" title="Eliminar">🗑️</button>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -288,30 +290,19 @@ async function saveCategory() {
   btn.textContent = 'Guardar'; btn.disabled = false;
 }
 
-async function moveCatUp(id, currentOrder) {
-  var prev = cats.filter(function(c){ return (c.sort_order||0) < currentOrder; });
-  if (!prev.length) return;
-  var target = prev.reduce(function(a,b){ return (a.sort_order||0) > (b.sort_order||0) ? a : b; });
-  await APP.put('/admin/categories/' + id, { sort_order: target.sort_order||0 });
-  await APP.put('/admin/categories/' + target.id, { sort_order: currentOrder });
-  loadCats();
+// Mueve la categoría a esa posición (1 es la primera) y guarda solo las que cambiaron
+async function placeCat(id, pos) {
+  var i = cats.findIndex(function(c){ return c.id == id; }); if (i < 0) return;
+  pos = Math.max(0, Math.min(cats.length - 1, pos)); if (pos === i) { renderCats(); return; }
+  cats.splice(pos, 0, cats.splice(i, 1)[0]); renderCats();
+  try {
+    for (var k = 0; k < cats.length; k++) if (+cats[k].sort_order !== k) { var r = await APP.put('/admin/categories/' + cats[k].id, { sort_order: k }); if (!r || !r.success) throw 0; cats[k].sort_order = k; }
+    APP.toast('Orden guardado');
+  } catch (e) { APP.toast('No se guardó el orden', 'error'); loadCats(); }
 }
-
-async function moveCatDown(id, currentOrder) {
-  var next = cats.filter(function(c){ return (c.sort_order||0) > currentOrder; });
-  if (!next.length) return;
-  var target = next.reduce(function(a,b){ return (a.sort_order||0) < (b.sort_order||0) ? a : b; });
-  await APP.put('/admin/categories/' + id, { sort_order: target.sort_order||0 });
-  await APP.put('/admin/categories/' + target.id, { sort_order: currentOrder });
-  loadCats();
-}
-
-async function setSortCat(id, value) {
-  var newOrder = parseInt(value) || 0;
-  await APP.put('/admin/categories/' + id, { sort_order: newOrder });
-  APP.toast('Posición actualizada');
-  loadCats();
-}
+function moveCatUp(id) { placeCat(id, cats.findIndex(function(c){ return c.id == id; }) - 1); }
+function moveCatDown(id) { placeCat(id, cats.findIndex(function(c){ return c.id == id; }) + 1); }
+function setSortCat(id, value) { placeCat(id, (parseInt(value) || 1) - 1); }
 
 async function toggleActive(id, current) {
   var res = await fetch('/api/admin/categories/'+id, {
@@ -323,7 +314,8 @@ async function toggleActive(id, current) {
   else APP.toast(res.message||'Error','error');
 }
 
-async function deleteCat(id, name) {
+async function deleteCat(id) {
+  var name = (cats.find(function(c){ return c.id == id; }) || {}).name;
   if (!confirm('¿Eliminar la categoría "' + name + '"?')) return;
   var res = await fetch('/api/admin/categories/'+id, {
     method: 'DELETE',

@@ -33,16 +33,16 @@
     </div>
     <ul class="sidebar-nav">
       <li><a href="index.html">📊 Dashboard</a></li>
+      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="negocios.html">🏪 Negocios</a></li>
       <li><a href="usuarios.html">👥 Usuarios</a></li>
-      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="categorias.html">🏷️ Categorías</a></li>
-      <li><a href="zonas-entrega.html">🗺️ Zonas de Entrega</a></li>
-      <li><a href="buscar.html">🔍 Buscador</a></li>
-      <li><a href="reportes.html">📊 Reportes</a></li>
       <li><a href="promociones.html" class="active">🏷️ Promociones</a></li>
-      <li><a href="pagos-negocios.html">💸 Pagos a negocios</a></li>
       <li><a href="avisos.html">📢 Avisos</a></li>
+      <li><a href="reportes.html">📊 Reportes</a></li>
+      <li><a href="pagos-negocios.html">💸 Pagos a negocios</a></li>
+      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="diagnostico.html">🩺 Notificaciones</a></li>
       <li><a href="#" onclick="doLogout()">🚪 Salir</a></li>
     </ul>
   </aside>
@@ -137,7 +137,7 @@ async function loadPromos() {
   document.getElementById('promoList').innerHTML = '';
   document.getElementById('noData').style.display = 'none';
 
-  var res = await fetch('/api/promotions', { headers:{ Authorization:'Bearer '+getToken() } });
+  var res = await fetch('/api/promotions?todas=1', { headers:{ Authorization:'Bearer '+getToken() } });
   var data = await res.json();
   document.getElementById('loadingEl').style.display = 'none';
 

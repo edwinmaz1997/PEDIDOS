@@ -91,6 +91,17 @@ class BusinessController {
         Response::success($business);
     }
 
+    // GET /api/admin/businesses/{id} — también los inactivos y los pendientes
+    public function adminShow(int $id): void {
+        AuthMiddleware::requireRole('admin');
+        $stmt = $this->db->prepare("SELECT b.*, u.name AS owner_name, u.email AS owner_email FROM businesses b JOIN users u ON u.id = b.user_id WHERE b.id = ?");
+        $stmt->execute([$id]);
+        $business = $stmt->fetch();
+        if (!$business) Response::notFound('Negocio no encontrado');
+        $business['photos'] = $this->getPhotos($id);
+        Response::success($business);
+    }
+
     // GET /api/businesses/search?q=ceviche&category=1
     public function search(): void {
         $q        = Security::sanitize($_GET['q'] ?? '');
@@ -208,21 +219,18 @@ class BusinessController {
             isset($body['accepts_delivery']) ? (int)$body['accepts_delivery'] : 0,
             DELIVERY_FEE_CENTRAL,
             SERVICE_FEE,
-            0, // is_active - pending admin approval
-            0, // is_verified
+            $user['role'] === 'admin' ? 1 : 0, // el que crea el administrador ya queda aprobado
+            $user['role'] === 'admin' ? 1 : 0, // is_verified
             $nextOrder,
         ]);
 
         $id = $this->db->lastInsertId();
 
-        // Notify all admins of new business pending approval
-        $adminStmt = $this->db->query("SELECT id FROM users WHERE role_id = 1 AND is_active = 1");
-        foreach ($adminStmt->fetchAll() as $admin) {
-            $bizName = Security::sanitize($body['name'] ?? 'Nuevo negocio');
-            PushNotification::send($admin['id'], '🏪 Nuevo negocio pendiente',
-                        "El negocio '$bizName' se registró y está pendiente de aprobación.",
-                        '/admin/negocios.html');
-        }
+        if (!empty($body['logo'])) $this->db->prepare("UPDATE businesses SET logo = ? WHERE id = ?")->execute([$body['logo'], $id]);
+
+        if ($user['role'] === 'admin') Response::success(['id' => $id, 'slug' => $slug], 'Negocio creado', 201);
+
+        AdminNotice::send($this->db, 'new_business', '🏪 Negocio por aprobar', Security::sanitize($body['name'] ?? 'Un negocio') . ' se registró. Revísalo y apruébalo.', '/admin/negocios.html?pendientes=1');
 
         Response::success(['id' => $id, 'slug' => $slug], 'Negocio creado. Pendiente de aprobación del administrador.', 201);
     }
@@ -234,8 +242,10 @@ class BusinessController {
 
         $allowed = ['category_id','name','description','what_we_offer','address','city','zone',
                     'phone','whatsapp','email','website','latitude','longitude','google_maps_url',
-                    'opening_hours','accepts_delivery','allows_dine_in','is_active','logo','cover_photo','is_verified','owner_user_id','business_type','sort_order','is_featured','min_order_delivery',
+                    'opening_hours','accepts_delivery','allows_dine_in','is_active','logo','cover_photo','is_verified','business_type','sort_order','is_featured','min_order_delivery',
                     'facebook_url','instagram_url','tiktok_url','whatsapp_url','cash_on_delivery'];
+        // Solo el administrador aprueba, destaca, ordena o cambia el tipo de pago de un negocio
+        if ($user['role'] !== 'admin') $allowed = array_diff($allowed, ['is_active', 'is_verified', 'is_featured', 'sort_order', 'cash_on_delivery', 'business_type']);
         $sets = [];
         $params = [];
         foreach ($allowed as $field) {
@@ -250,6 +260,17 @@ class BusinessController {
 
         $params[] = $id;
         $this->db->prepare("UPDATE businesses SET " . implode(', ', $sets) . " WHERE id = ?")->execute($params);
+
+        // Recién aprobado: se le avisa al dueño
+        if ($user['role'] === 'admin' && !empty($body['is_active']) && !(int)$business['is_active'] && !(int)$business['is_verified']) {
+            try {
+                $title = '✅ Tu negocio fue aprobado'; $msg = $business['name'] . ' ya aparece en NuevaExpress. Activa las notificaciones para enterarte de cada pedido.';
+                $this->db->prepare("INSERT INTO notifications (user_id, type, title, message, data) VALUES (?,?,?,?,?)")->execute([$business['user_id'], 'admin_aviso', $title, $msg, json_encode(['url' => '/negocio/index.html'])]);
+                PushNotification::send((int)$business['user_id'], $title, $msg, '/negocio/index.html');
+                $o = $this->db->prepare("SELECT name, email FROM users WHERE id = ?"); $o->execute([$business['user_id']]); $o = $o->fetch();
+                if ($o && $o['email']) Mailer::sendGeneric($o['email'], $o['name'], '✅ Tu negocio fue aprobado — NuevaExpress', '<p>Hola <strong>' . htmlspecialchars($o['name']) . '</strong>,</p><p><strong>' . htmlspecialchars($business['name']) . '</strong> ya aparece en NuevaExpress y puede recibir pedidos.</p><p><a href="https://nuevaexpress.com/negocio/index.html">Entrar a mi panel</a></p>');
+            } catch (\Throwable $e) { error_log('aprobación: ' . $e->getMessage()); }
+        }
         Response::success(null, 'Negocio actualizado');
     }
 
@@ -257,10 +278,19 @@ class BusinessController {
     public function destroy(int $id): void {
         $user = AuthMiddleware::requireRole(['admin', 'negocio']);
         $this->findOwned($id, $user);
-        // Hard delete — remove photos, products, then business
-        $this->db->prepare("DELETE FROM business_photos WHERE business_id = ?")->execute([$id]);
-        $this->db->prepare("DELETE FROM products_services WHERE business_id = ?")->execute([$id]);
-        $this->db->prepare("DELETE FROM businesses WHERE id = ?")->execute([$id]);
+        // Con pedidos no se puede borrar: se perdería el historial y los reportes
+        $n = $this->db->prepare("SELECT COUNT(*) FROM orders WHERE business_id = ?"); $n->execute([$id]);
+        if ((int)$n->fetchColumn() > 0) Response::error('Este negocio tiene pedidos en su historial y no se puede eliminar. Puedes desactivarlo para que ya no aparezca.', 409);
+        // Todo o nada: antes se borraban fotos y productos aunque el negocio no se pudiera eliminar
+        $this->db->beginTransaction();
+        try {
+            foreach (['business_photos', 'products_services'] as $t) $this->db->prepare("DELETE FROM $t WHERE business_id = ?")->execute([$id]);
+            $this->db->prepare("DELETE FROM businesses WHERE id = ?")->execute([$id]);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack(); error_log('eliminar negocio: ' . $e->getMessage());
+            Response::error('No se pudo eliminar porque tiene información relacionada. Puedes desactivarlo.', 409);
+        }
         Response::success(null, 'Negocio eliminado correctamente');
     }
 
@@ -324,7 +354,7 @@ class BusinessController {
      * y devuelve la tarifa de envío según la tabla de distancias.
      */
     public function calculateDelivery(int $businessId, array $body): void {
-        AuthMiddleware::authenticate();
+        $user = AuthMiddleware::authenticate();
 
         $clientMapsUrl = trim($body['client_maps_url'] ?? '');
         $originMapsUrl = trim($body['origin_maps_url'] ?? '');
@@ -389,6 +419,7 @@ class BusinessController {
             return;
         }
 
+        PriceGuard::saveQuote($this->db, (int)$user['id'], $businessId, $clientMapsUrl, (float)$fee);
         Response::success([
             'distance_km'  => round($distanceKm, 2),
             'delivery_fee' => $fee,

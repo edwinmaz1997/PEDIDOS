@@ -44,13 +44,16 @@
     </div>
     <ul class="sidebar-nav">
       <li><a href="index.html">📊 Dashboard</a></li>
+      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="negocios.html" class="active">🏪 Negocios</a></li>
       <li><a href="usuarios.html">👥 Usuarios</a></li>
-      <li><a href="pedidos.html">📋 Pedidos</a></li>
       <li><a href="categorias.html">🏷️ Categorías</a></li>
-      <li><a href="zonas-entrega.html">🗺️ Zonas de Entrega</a></li>
-      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="promociones.html">🏷️ Promociones</a></li>
+      <li><a href="avisos.html">📢 Avisos</a></li>
       <li><a href="reportes.html">📊 Reportes</a></li>
+      <li><a href="pagos-negocios.html">💸 Pagos a negocios</a></li>
+      <li><a href="buscar.html">🔍 Buscador</a></li>
+      <li><a href="diagnostico.html">🩺 Notificaciones</a></li>
       <li><a href="#" onclick="doLogout()">🚪 Salir</a></li>
     </ul>
   </aside>
@@ -112,15 +115,8 @@
         <div class="form-group"><label>¿Qué ofrecemos?</label><textarea id="f_what_we_offer" rows="2"></textarea></div>
         <div style="display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap">
           <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:.9rem;margin-top:6px">
-            <input type="checkbox" id="f_delivery" style="width:16px;height:16px" onchange="toggleDeliveryFee()"> Acepta delivery
+            <input type="checkbox" id="f_delivery" style="width:16px;height:16px"> Acepta delivery
           </label>
-          <div id="deliveryFeeWrap" style="display:none">
-            <div class="form-group" style="margin:0">
-              <label style="font-size:.82rem">Tarifa de envío (Q) <span style="font-weight:400;color:var(--muted)">— mínimo Q15</span></label>
-              <input type="number" id="f_delivery_fee" min="15" step="1" placeholder="15" style="width:120px;padding:8px 12px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-family:'Plus Jakarta Sans',system-ui,'Segoe UI',Roboto,sans-serif">
-              <div style="font-size:.75rem;color:var(--muted);margin-top:4px">Esta es la tarifa base. El negocio puede cobrar más según la distancia.</div>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -212,7 +208,7 @@ async function init() {
   });
 
   // Load business
-  var res = await fetch('/api/businesses/' + bizId, {
+  var res = await fetch('/api/admin/businesses/' + bizId, {
     headers: { 'Authorization': 'Bearer ' + getToken() }
   }).then(function(r){ return r.json(); });
 
@@ -244,8 +240,6 @@ function fillForm() {
   f('f_longitude').value   = biz.longitude || '';
   f('f_maps').value        = biz.google_maps_url || '';
   f('f_delivery').checked  = !!biz.accepts_delivery;
-  f('f_delivery_fee').value = biz.delivery_fee || 15;
-  toggleDeliveryFee();
   f('f_active').checked    = !!biz.is_active;
 
   if (biz.cover_photo) {
@@ -324,7 +318,7 @@ async function uploadPhotos(input) {
     }
   }
   // Reload photos
-  var res = await fetch('/api/businesses/' + bizId).then(function(r){ return r.json(); });
+  var res = await fetch('/api/admin/businesses/' + bizId, { headers: { 'Authorization': 'Bearer ' + getToken() } }).then(function(r){ return r.json(); });
   if (res.success) { biz = res.data; renderPhotos(); APP.toast('Fotos guardadas'); }
 }
 
@@ -361,7 +355,6 @@ async function saveChanges() {
     longitude:       document.getElementById('f_longitude').value || null,
     google_maps_url: document.getElementById('f_maps').value      || null,
     accepts_delivery: document.getElementById('f_delivery').checked ? 1 : 0,
-    delivery_fee: parseFloat(document.getElementById('f_delivery_fee').value) || 15,
     is_active:        document.getElementById('f_active').checked  ? 1 : 0,
   };
 
@@ -383,11 +376,6 @@ async function saveChanges() {
 }
 
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function toggleDeliveryFee() {
-  var checked = document.getElementById('f_delivery').checked;
-  document.getElementById('deliveryFeeWrap').style.display = checked ? 'block' : 'none';
-}
-
 function doLogout() { localStorage.clear(); window.location.href = '/cliente/login.html'; }
 function toggleSidebar() {
   var s = document.querySelector('.sidebar');
