@@ -76,6 +76,7 @@ class DeliveryController {
         $upd = $this->db->prepare("UPDATE deliveries SET repartidor_id = ?, status = 'asignado', assigned_at = NOW() WHERE id = ? AND status = 'disponible'");
         $upd->execute([$user['id'], $id]);
         if ($upd->rowCount() === 0) Response::error('Otro repartidor ya tomó este pedido', 409);
+        DeliveryNotice::clear($this->db, (int)$delivery['order_id']); // ya no está pendiente para los demás
 
         // Obtener datos del pedido y repartidor
         $oStmt = $this->db->prepare("SELECT o.*, b.user_id as biz_user_id FROM orders o JOIN businesses b ON b.id = o.business_id WHERE o.id = ?");
@@ -141,18 +142,8 @@ class DeliveryController {
                 '/negocio/pedido-detalle.html?id=' . $d['order_id']);
         }
 
-        // Notify all active repartidores
-        $rStmt = $this->db->prepare("SELECT id FROM users WHERE role_id = 4 AND is_active = 1");
-        $rStmt->execute();
-        $repartidorIds = $rStmt->fetchAll(PDO::FETCH_COLUMN);
-        if (!empty($repartidorIds)) {
-            PushNotification::sendToMany(
-                $repartidorIds,
-                '🔄 Pedido liberado — disponible de nuevo',
-                "El pedido #{$orderNumber} fue liberado y está disponible para tomar.",
-                '/repartidor/index.html'
-            );
-        }
+        // Avisar a los repartidores: campanita + push
+        DeliveryNotice::send($this->db, (int)$d['order_id'], '🔄 Pedido liberado — disponible de nuevo', "El pedido #{$orderNumber} fue liberado y está disponible para tomar.");
 
         Response::success(['order_id' => $d['order_id']], 'Entrega liberada — disponible para otros repartidores');
     }

@@ -15,6 +15,7 @@ define('ROOT', dirname(__DIR__));
 require_once ROOT . '/config/config.php';
 require_once ROOT . '/config/database.php';
 require_once ROOT . '/helpers/PushNotification.php';
+require_once ROOT . '/helpers/DeliveryNotice.php';
 
 $db = Database::connect();
 
@@ -59,16 +60,18 @@ foreach ($pendingOrders as $order) {
     echo "[" . date('Y-m-d H:i:s') . "] Negocio recordatorio: #{$order['order_number']} → user {$order['biz_user_id']}\n";
 }
 
-// ── 2. Repartidores — pedido disponible sin tomar en más de 5 minutos ──────
+// ── 2. Repartidores — pedido listo y sin tomar en más de 5 minutos ─────────
 $stmt2 = $db->prepare("
     SELECT d.id, o.order_number, o.id as order_id, b.name as business_name,
-           d.created_at as assigned_at
+           l.listo_at as assigned_at
     FROM deliveries d
     JOIN orders o ON o.id = d.order_id
     JOIN businesses b ON b.id = o.business_id
+    JOIN (SELECT order_id, MAX(created_at) AS listo_at FROM order_status_log WHERE status = 'listo' GROUP BY order_id) l ON l.order_id = o.id
     WHERE d.status = 'disponible'
-    AND d.created_at <= NOW() - INTERVAL 5 MINUTE
-    AND d.created_at >= NOW() - INTERVAL 30 MINUTE
+    AND o.status = 'listo'
+    AND l.listo_at <= NOW() - INTERVAL 5 MINUTE
+    AND l.listo_at >= NOW() - INTERVAL 30 MINUTE
     AND NOT EXISTS (
         SELECT 1 FROM notifications n
         WHERE n.type = 'reminder_delivery'
@@ -88,9 +91,9 @@ foreach ($pendingDeliveries as $delivery) {
     if (empty($repartidorIds)) continue;
 
     $title = '🛵 Pedido sin repartidor';
-    $msg   = "El pedido #{$delivery['order_number']} de {$delivery['business_name']} lleva 5 min sin ser tomado. ¡Tómalo ahora!";
+    $msg   = "El pedido #{$delivery['order_number']} de {$delivery['business_name']} está listo y nadie lo ha tomado. ¡Tómalo ahora!";
 
-    PushNotification::sendToMany($repartidorIds, $title, $msg, '/repartidor/index.html');
+    DeliveryNotice::send($db, (int)$delivery['order_id'], $title, $msg); // campanita + push
 
     // Guardar notificación para no repetir (en el primer repartidor como referencia)
     // is_read=1: solo sirve como registro para no repetir, no debe aparecer en la campanita

@@ -23,6 +23,7 @@ require_once __DIR__ . '/controllers/PhotoController.php';
 require_once __DIR__ . '/controllers/OrderMessageController.php';
 require_once __DIR__ . '/controllers/PromotionController.php';
 require_once __DIR__ . '/helpers/PushNotification.php';
+require_once __DIR__ . '/helpers/DeliveryNotice.php';
 require_once __DIR__ . '/helpers/Mailer.php';
 require_once __DIR__ . '/controllers/ProductCategoryController.php';
 require_once __DIR__ . '/controllers/DeliveryZoneController.php';
@@ -118,6 +119,14 @@ try {
                 $user = AuthMiddleware::authenticate();
                 if (!WebPush::save((int)$user['id'], $in)) Response::error('Este navegador no es compatible con las notificaciones', 422);
                 Response::success(null, 'Dispositivo registrado');
+            }
+            // La persona se envía una prueba a sus propios dispositivos
+            if ($action === 'test') {
+                $user = AuthMiddleware::authenticate();
+                $r = WebPush::send([(int)$user['id']], 'NuevaExpress', 'Así te llegarán los avisos en este dispositivo.', '/');
+                if (!$r['devices']) Response::error('Este dispositivo todavía no está registrado. Apaga y enciende Notificaciones.', 409);
+                if (!$r['ok']) Response::error('No se pudo enviar. Apaga y enciende Notificaciones.', 502);
+                Response::success(null, 'Enviada');
             }
             if ($action === 'unsubscribe') { WebPush::remove($in['endpoint'] ?? ''); Response::success(null); }
             if ($action === 'renew') { WebPush::renew($in['old'] ?? '', $in); Response::success(null); }
@@ -664,7 +673,7 @@ try {
         case 'notifications':
             $user = AuthMiddleware::authenticate();
             $db   = Database::connect();
-            $notifId = isset($segments[1]) && is_numeric($segments[1]) ? (int)$segments[1] : null;
+            $notifId = $id; // /api/notifications/{id}
 
             if ($method === 'GET') {
                 // Traer últimas 30 notificaciones
@@ -683,6 +692,10 @@ try {
             } elseif ($method === 'PUT') {
                 // Marcar todas como leídas
                 $db->prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ?")->execute([$user['id']]);
+                Response::success(null);
+            } elseif ($method === 'DELETE' && $action === 'leidas') {
+                // Borrar solo las ya atendidas
+                $db->prepare("DELETE FROM notifications WHERE user_id = ? AND is_read = 1")->execute([$user['id']]);
                 Response::success(null);
             } elseif ($method === 'DELETE') {
                 // Borrar todas

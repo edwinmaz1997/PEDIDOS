@@ -418,8 +418,8 @@ class OrderController {
                 error_log("deliveries insert error order $id: " . $e->getMessage());
             }
             try {
-                $this->notifyRepartidores("🛵 Pedido disponible para tomar",
-                    "Nuevo delivery #{$order['order_number']} — ¡Tómalo antes que otro!");
+                $this->notifyRepartidores($id, "🛵 Nuevo delivery en preparación",
+                    "Pedido #{$order['order_number']} de {$order['business_name']}. Estará listo en unos {$estTime} min y ahí podrás tomarlo.");
             } catch (\Exception $e) {
                 error_log("notifyRepartidores error: " . $e->getMessage());
             }
@@ -566,6 +566,17 @@ class OrderController {
             "Tu pedido #{$order['order_number']} está {$statusLabels[$status]}.",
             '/cliente/pedido-detalle.html?id='.$id);
 
+        // Pedido cancelado: deja de estar disponible, y se avisa al repartidor que ya lo había tomado
+        if ($status === 'cancelado' && $order['delivery_type'] === 'delivery') {
+            DeliveryNotice::clear($this->db, $id);
+            $cStmt = $this->db->prepare("SELECT repartidor_id FROM deliveries WHERE order_id = ? AND repartidor_id IS NOT NULL AND status <> 'entregado' LIMIT 1");
+            $cStmt->execute([$id]);
+            $cRep = (int)$cStmt->fetchColumn();
+            if ($cRep && $cRep !== (int)$user['id']) {
+                $this->notify($cRep, 'order_cancelled', '❌ Entrega cancelada', "El pedido #{$order['order_number']} fue cancelado. Ya no tienes que recogerlo ni entregarlo.", '/repartidor/index.html');
+            }
+        }
+
         // Notificar al repartidor asignado si el pedido ya está listo para recoger
         if ($status === 'listo' && $order['delivery_type'] === 'delivery') {
             $repStmt = $this->db->prepare("SELECT id, repartidor_id FROM deliveries WHERE order_id = ? AND repartidor_id IS NOT NULL LIMIT 1");
@@ -575,6 +586,9 @@ class OrderController {
                 $this->notify((int)$repRow['repartidor_id'], 'order_update', '✅ Pedido listo para recoger',
                     "El pedido #{$order['order_number']} ya está listo — puedes pasar a recogerlo.",
                     '/repartidor/index.html?delivery_id='.$repRow['id']);
+            } else {
+                // Nadie lo ha tomado: avisar a todos que ya se puede tomar
+                DeliveryNotice::send($this->db, $id, '🛵 Pedido listo para tomar', "El pedido #{$order['order_number']} de {$order['business_name']} ya está listo. ¡Tómalo antes que otro!");
             }
         }
 
@@ -664,14 +678,13 @@ class OrderController {
         PushNotification::send($userId, $title, $message, $url);
     }
 
-    private function notifyRepartidores(string $title, string $message): void {
+    private function notifyRepartidores(int $orderId, string $title, string $message): void {
         $stmt = $this->db->prepare("SELECT id, email, name FROM users WHERE role_id = 4 AND is_active = 1");
         $stmt->execute();
         $repartidores = $stmt->fetchAll(PDO::FETCH_ASSOC);
         error_log('notifyRepartidores — encontrados: ' . count($repartidores));
         if (empty($repartidores)) return;
-        $ids = array_column($repartidores, 'id');
-        PushNotification::sendToMany($ids, $title, $message, '/repartidor/index.html');
+        DeliveryNotice::send($this->db, $orderId, $title, $message); // campanita + push
         foreach ($repartidores as $rep) {
             if (empty($rep['email'])) continue;
             try {

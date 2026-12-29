@@ -46,15 +46,8 @@
     if (mb) top.insertBefore(mb, top.firstChild);
     document.body.insertBefore(top, document.body.firstChild);
     document.getElementById('cxBell').onclick = function () {
-      var b = document.getElementById('nx-bell');
-      if (b) b.click();
+      if (window.nxOpenAvisos) window.nxOpenAvisos();
     };
-    setInterval(function () {
-      var src = document.getElementById('nx-badge'), dst = document.getElementById('cxBadge');
-      if (!src || !dst) return;
-      dst.textContent = src.textContent;
-      dst.style.display = src.style.display === 'none' ? 'none' : 'flex';
-    }, 1000);
     function onScroll() { top.classList.toggle('scrolled', window.scrollY > 6); }
     window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
 

@@ -11,6 +11,8 @@ function nxCurrentUser() {
 function nxIsImpersonating() {
   try { return !!localStorage.getItem('nx_admin_backup'); } catch (e) { return false; }
 }
+// La persona apagó las notificaciones en este dispositivo desde la campanita
+function nxPushOff() { try { return localStorage.getItem('nx_push_off') === '1'; } catch (e) { return false; } }
 // Vincula este dispositivo con el usuario y repara la suscripción si se perdió
 async function nxSyncPush(OneSignal) {
   var user = nxCurrentUser();
@@ -20,7 +22,7 @@ async function nxSyncPush(OneSignal) {
     try { if (OneSignal.User.externalId) await OneSignal.logout(); } catch (e) {}
     return;
   }
-  if (nxIsImpersonating()) return;
+  if (nxIsImpersonating() || nxPushOff()) return;
   try {
     if (OneSignal.User.externalId !== String(user.id)) await OneSignal.login(String(user.id));
   } catch (e) { console.warn('OneSignal login', e); }
@@ -57,7 +59,7 @@ var NXPush = {
       if (s0) { await fetch('/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: s0.endpoint }) }); await s0.unsubscribe(); }
       return false;
     }
-    if (Notification.permission !== 'granted') return false;
+    if (Notification.permission !== 'granted' || nxPushOff()) return false;
     var r = await this.reg(), k = null, s = await r.pushManager.getSubscription(), saved = ''; try { saved = localStorage.getItem('nx_push_propio') || ''; } catch (e) {}
     if (s && !force && saved.split('|')[0] === String(user.id) && saved.split('|')[1] === s.endpoint.slice(-24) && Date.now() - (+saved.split('|')[2] || 0) < 12 * 3600 * 1000) return this.active = true;
     k = await fetch('/api/push/key').then(function (x) { return x.json(); }); k = k && k.data && k.data.key; if (!k) throw new Error('El servidor no tiene lista la llave de notificaciones');
@@ -68,6 +70,29 @@ var NXPush = {
     if (!x.ok) throw new Error('No se pudo registrar el dispositivo (' + x.status + ')');
     try { localStorage.setItem('nx_push_propio', user.id + '|' + s.endpoint.slice(-24) + '|' + Date.now()); } catch (e) {}
     return this.active = true;
+  },
+  // Estado para la campanita: {on} o {no: motivo por el que no se pueden usar}
+  status: async function () {
+    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var app = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (nxIsImpersonating()) return { no: 'Estás viendo la cuenta de otra persona. Entra con tu usuario para activarlas.' };
+    if (ios && !app) return { no: 'En iPhone: toca Compartir, luego "Agregar a inicio", y abre NuevaExpress desde ese ícono.' };
+    if (!this.supported()) return { no: 'Este navegador no permite notificaciones. Usa Chrome.' };
+    if (Notification.permission === 'denied') return { no: 'Están bloqueadas. Actívalas en los permisos de NuevaExpress, en la configuración de tu navegador o teléfono.' };
+    if (Notification.permission !== 'granted' || nxPushOff()) return { on: false };
+    try { var r = await navigator.serviceWorker.getRegistration('/push/'); return { on: !!(r && await r.pushManager.getSubscription()) }; } catch (e) { return { on: false }; }
+  },
+  on: async function () {
+    if (await Notification.requestPermission() !== 'granted') throw new Error('No diste permiso para las notificaciones');
+    try { localStorage.removeItem('nx_push_off'); } catch (e) {}
+    await this.sync(true); window.OneSignalDeferred.push(function (OneSignal) { return nxSyncPush(OneSignal); });
+    var b = document.getElementById('nxPushAsk'); if (b) b.remove();
+  },
+  off: async function () {
+    try { localStorage.setItem('nx_push_off', '1'); localStorage.removeItem('nx_push_propio'); } catch (e) {}
+    var r = await navigator.serviceWorker.getRegistration('/push/'), s = r && await r.pushManager.getSubscription(); this.active = false;
+    if (s) { await fetch('/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: s.endpoint }) }); await s.unsubscribe(); }
+    window.OneSignalDeferred.push(function (OneSignal) { return OneSignal.User.PushSubscription.optOut(); });
   }
 };
 window.NXPush = NXPush;
@@ -108,7 +133,7 @@ function nxMaybeAskPush(OneSignal) {
   var user = nxCurrentUser();
   if (!user.id || nxIsImpersonating()) return;
   if (!('Notification' in window)) return;
-  if (NXPush.active) return;
+  if (NXPush.active || nxPushOff()) return;
   if (!OneSignal && Notification.permission === 'granted') return;
   var subscribed = false;
   try { subscribed = !!(OneSignal.Notifications.permission && OneSignal.User.PushSubscription.optedIn); } catch (e) {}
@@ -192,11 +217,11 @@ function requestNotificationPermission() {
     Notification.requestPermission().then(async function (p) {
       if (p !== 'granted') { alert('No se concedió el permiso. Puedes activarlas luego desde la configuración del navegador.'); return; }
       var ok = false, err = null;
-      try { ok = await NXPush.sync(true); } catch (e) { err = e; console.warn('Notificaciones propias', e); }
+      try { localStorage.removeItem('nx_push_off'); ok = await NXPush.sync(true); } catch (e) { err = e; console.warn('Notificaciones propias', e); }
       if (ok) {
         window.OneSignalDeferred.push(function (OneSignal) { return nxSyncPush(OneSignal); });
         var b = document.getElementById('nxPushAsk'); if (b) b.remove();
-        alert('¡Notificaciones activadas! ✅ Recibirás avisos aunque la app esté cerrada.');
+        nxToast('Notificaciones activadas. Recibirás avisos aunque la app esté cerrada.');
       } else nxActivateOneSignal(err);
     });
     return;
@@ -315,6 +340,11 @@ function dismissInstall() {
     logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
     trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
     bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    chat:'<path d="M21 11.5a8.4 8.4 0 0 1-12 7.6L3 21l1.900-5.700A8.400 8.400 0 1 1 21 11.500z"/>',
+    check:'<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+    ban:'<circle cx="12" cy="12" r="9"/><path d="m5.700 5.700 12.600 12.600"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    sound:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.500 8.500a5 5 0 0 1 0 7"/><path d="M18.500 5.500a9 9 0 0 1 0 13"/>',
     menu:'<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/>',
     close:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     chevron:'<path d="m9 18 6-6-6-6"/>'
@@ -451,224 +481,193 @@ function dismissInstall() {
 })();
 
 function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-// ── Sistema de Notificaciones (Campanita) ─────────────────────
+// ── Avisos (campanita): lista, permisos de este dispositivo y sonido ──────────
 (function() {
-  var _notifOpen = false;
-  var _lastUnread = 0;
+  var _open = null, _data = { notifications: [], unread: 0 }, _ctx = null, _busy = false;
 
-  function getToken() { return localStorage.getItem('nuevaexpress_token'); }
-
-  function timeAgo(dateStr) {
-    var d = new Date(dateStr.replace(' ','T'));
-    var diff = Math.floor((Date.now()-d)/1000);
-    if (diff<60) return 'ahora';
-    if (diff<3600) return Math.floor(diff/60)+' min';
-    if (diff<86400) return Math.floor(diff/3600)+'h';
-    return Math.floor(diff/86400)+'d';
+  function getToken() { try { return localStorage.getItem('nuevaexpress_token'); } catch (e) { return null; } }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  function api(path, method, body) {
+    return fetch('/api/' + path, { method: method || 'GET', headers: Object.assign({ Authorization: 'Bearer ' + getToken() }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined }).then(function (r) { return r.json(); });
   }
-
-  function getUrl(n) {
-    try {
-      var data = n.data ? (typeof n.data==='string' ? JSON.parse(n.data) : n.data) : {};
-      return data.url || null;
-    } catch(e) { return null; }
+  function svg(k) { var I = window.NX_ICONS || {}; return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (I[k] || I.bell || '') + '</svg>'; }
+  // Los títulos traen un emoji al inicio; aquí lo reemplaza el ícono
+  function clean(t) { var s = String(t || '').replace(/^[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9¡¿#"]+/, ''); return s || String(t || ''); }
+  function timeAgo(d) {
+    var s = Math.floor((Date.now() - new Date(String(d).replace(' ', 'T'))) / 1000);
+    if (s < 60) return 'Ahora'; if (s < 3600) return 'Hace ' + Math.floor(s / 60) + ' min'; if (s < 86400) return 'Hace ' + Math.floor(s / 3600) + ' h';
+    var n = Math.floor(s / 86400); return n === 1 ? 'Ayer' : 'Hace ' + n + ' días';
   }
+  function getUrl(n) { try { var d = n.data ? (typeof n.data === 'string' ? JSON.parse(n.data) : n.data) : {}; return typeof d.url === 'string' && /^\/(?!\/)/.test(d.url) ? d.url : null; } catch (e) { return null; } }
+  var KIND = { new_order: ['bag', 'am'], new_delivery: ['bike', 'am'], order_ready: ['box', 'gr'], order_update: ['box', 'bl'], new_message: ['chat', 'bl'], promotion: ['tag', 'vi'], total_updated: ['wallet', 'gr'], admin_aviso: ['megaphone', 'vi'], anuncio: ['megaphone', 'vi'], order_cancelled: ['ban', 'rd'], reminder_accept: ['clock', 'am'] };
+  function kind(n) { return KIND[n.type] || ['bell', 'bl']; }
 
-  function typeIcon(type) {
-    var icons = { new_order:'🛒', order_update:'📦', new_message:'💬', promotion:'🏷️', total_updated:'💰' };
-    return icons[type] || '🔔';
-  }
-
-  function initBell() {
-    if (!getToken()) return;
-    var sidebarLogo = document.querySelector('.sidebar-logo');
-    if (!sidebarLogo || document.getElementById('nx-bell')) return;
-
-    if (window.nxEnhanceSidebar) window.nxEnhanceSidebar();
-    var I = window.NX_ICONS || {};
-    function svg(k){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(I[k]||'')+'</svg>'; }
-
-    // Fila de accesos rápidos: campanita + perfil/redes (cliente)
-    var iconRow = sidebarLogo.querySelector('.sb-quick');
-    if (!iconRow) { iconRow = document.createElement('div'); iconRow.className = 'sb-quick'; sidebarLogo.appendChild(iconRow); }
-
-    var bell = document.createElement('button');
-    bell.id = 'nx-bell';
-    bell.className = 'sb-qbtn';
-    bell.type = 'button';
-    bell.title = 'Notificaciones';
-    bell.onclick = togglePanel;
-    bell.innerHTML = svg('bell')+'<span id="nx-badge" class="sb-badge" style="display:none">0</span>';
-    iconRow.appendChild(bell);
-
-    var currentUser = JSON.parse(localStorage.getItem('nuevaexpress_user') || '{}');
-    if (currentUser.role === 'cliente') {
-      [
-        { href:'/cliente/perfil.html', title:'Mi Perfil', icon:'user', cls:'' },
-        { href:'https://www.facebook.com/share/18Fbqca6CW/', title:'Facebook', icon:'facebook', cls:' sb-qbtn--fb', ext:true },
-        { href:'https://www.tiktok.com/@nuevaexpress', title:'TikTok', icon:'tiktok', cls:' sb-qbtn--tt', ext:true }
-      ].forEach(function(q){
-        var a = document.createElement('a');
-        a.href = q.href; a.title = q.title; a.className = 'sb-qbtn'+q.cls;
-        if (q.ext) { a.target = '_blank'; a.rel = 'noopener'; }
-        a.innerHTML = svg(q.icon);
-        iconRow.appendChild(a);
+  // ── Sonido ──
+  // El navegador solo deja sonar después de que la persona toca la página al menos una vez
+  function soundOn() { return store('nx_sonido') !== '0'; }
+  function unlock() { try { _ctx = _ctx || new (window.AudioContext || window.webkitAudioContext)(); if (_ctx.state === 'suspended') _ctx.resume(); } catch (e) {} }
+  ['pointerdown', 'keydown'].forEach(function (k) { document.addEventListener(k, unlock, { passive: true }); });
+  function ring(times) {
+    unlock(); if (!_ctx) return;
+    var play = function () {
+      var t0 = _ctx.currentTime + 0.02;
+      for (var r = 0; r < (times || 1); r++) [[0, 784], [0.16, 988], [0.32, 1319], [0.62, 1319]].forEach(function (x) {
+        var o = _ctx.createOscillator(), g = _ctx.createGain(), t = t0 + r * 1.35 + x[0];
+        o.type = 'triangle'; o.frequency.value = x[1]; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.4, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        o.connect(g).connect(_ctx.destination); o.start(t); o.stop(t + 0.45);
       });
-    }
-
-    // Panel
-    var panel = document.createElement('div');
-    panel.id = 'nx-panel';
-    panel.style.cssText = 'display:none;position:fixed;inset:0;z-index:1300;';
-    panel.innerHTML =
-      '<div id="nx-overlay" onclick="window._nxClose()" style="position:absolute;inset:0;background:rgba(0,0,0,.4);backdrop-filter:blur(2px)"></div>'+
-      '<div id="nx-drawer" style="position:absolute;right:0;top:0;height:100%;width:min(380px,100vw);background:#f8fafc;display:flex;flex-direction:column;box-shadow:-4px 0 30px rgba(0,0,0,.2);transform:translateX(100%);transition:transform .25s cubic-bezier(.4,0,.2,1)">'+
-        '<div style="background:linear-gradient(135deg,#1a1a2e,#2d3a6e);padding:16px 20px;display:flex;align-items:center;gap:12px;flex-shrink:0">'+
-          '<button onclick="window._nxClose()" style="background:rgba(255,255,255,.15);border:none;color:white;width:36px;height:36px;border-radius:50%;cursor:pointer;font-size:1.1rem;display:flex;align-items:center;justify-content:center;flex-shrink:0">←</button>'+
-          '<div style="flex:1;color:white;font-weight:700;font-size:1rem">Notificaciones</div>'+
-          '<div style="display:flex;gap:6px">'+
-            '<button onclick="window._nxMarkAll()" style="background:rgba(255,255,255,.15);border:none;color:white;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:.72rem;font-family:inherit">✓ Leídas</button>'+
-            '<button onclick="window._nxDeleteAll()" style="background:rgba(239,68,68,.4);border:none;color:white;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:.72rem;font-family:inherit">🗑️ Borrar</button>'+
-          '</div>'+
-        '</div>'+
-        '<div id="nx-list" style="flex:1;overflow-y:auto"></div>'+
-      '</div>';
-    document.body.appendChild(panel);
-
-    window._nxClose = closePanel;
-    window._nxMarkAll = markAll;
-    window._nxDeleteAll = deleteAll;
-
-    fetchNotifs();
+      window._nxRings = (window._nxRings || 0) + 1;
+    };
+    if (_ctx.state === 'suspended') _ctx.resume().then(play).catch(function () {}); else play();
   }
 
-  // Contador en el ícono de la app instalada (Badging API)
-  function nxSetAppBadge(n) {
+  // ── Aviso en pantalla cuando la app está abierta ──
+  function banner(n) {
+    var w = document.getElementById('nxBanners'); if (!w) { w = document.createElement('div'); w.id = 'nxBanners'; w.setAttribute('role', 'alert'); document.body.appendChild(w); }
+    var k = kind(n), b = document.createElement('button'); b.type = 'button'; b.className = 'nxa-ban';
+    b.innerHTML = '<span class="nxa-ic ' + k[1] + '">' + svg(k[0]) + '</span><span class="nxa-tx"><b>' + _nxEsc(clean(n.title)) + '</b><small>' + _nxEsc(n.message) + '</small></span>';
+    b.onclick = function () { b.remove(); openItem(n); };
+    w.appendChild(b); while (w.children.length > 3) w.firstChild.remove(); setTimeout(function () { b.remove(); }, 9000);
+  }
+
+  // Contador en el ícono de la app instalada
+  function appBadge(n) { try { if (!('setAppBadge' in navigator)) return; if (n > 0) navigator.setAppBadge(n).catch(function () {}); else navigator.clearAppBadge().catch(function () {}); } catch (e) {} }
+
+  function paint() {
+    var u = _data.unread || 0, t = u > 99 ? '99+' : String(u);
+    ['nx-badge', 'cxBadge', 'nxTopBadge'].forEach(function (id) { var b = document.getElementById(id); if (b) { b.textContent = t; b.style.display = u > 0 ? 'flex' : 'none'; } });
+    appBadge(u);
+  }
+  async function load() {
+    if (!getToken() || _busy) return; _busy = true;
     try {
-      if (!('setAppBadge' in navigator)) return;
-      if (n > 0) navigator.setAppBadge(n).catch(function(){});
-      else navigator.clearAppBadge().catch(function(){});
-    } catch (e) {}
+      var r = await api('notifications'); if (!r.success) return;
+      _data = r.data; paint(); if (_open) lists();
+      var uid = nxCurrentUser().id, last = 0, L = _data.notifications || []; L.forEach(function (n) { last = Math.max(last, +n.id); });
+      var prev = null; try { prev = sessionStorage.getItem('nx_ultimo_' + uid); sessionStorage.setItem('nx_ultimo_' + uid, String(Math.max(last, +prev || 0))); } catch (e) {}
+      if (prev === null) return;
+      var nw = L.filter(function (n) { return +n.id > +prev && !+n.is_read; }); if (!nw.length) return;
+      var urgent = nw.some(function (n) { return n.type === 'new_order' || n.type === 'new_delivery' || n.type === 'reminder_accept'; });
+      if (soundOn()) { ring(urgent ? 3 : 1); if (navigator.vibrate) try { navigator.vibrate(urgent ? [300, 150, 300, 150, 300] : [200]); } catch (e) {} }
+      nw.slice(0, 3).reverse().forEach(banner);
+      ['nx-bell', 'cxBell', 'nxTopBell'].forEach(function (id) { var b = document.getElementById(id); if (b) { b.classList.remove('nxa-ring'); void b.offsetWidth; b.classList.add('nxa-ring'); } });
+      window.dispatchEvent(new CustomEvent('nx:aviso', { detail: nw }));
+    } catch (e) {} finally { _busy = false; }
   }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) fetchNotifs(); });
+  window.nxLoadAvisos = load;
 
-  // Polling independiente — siempre arranca aunque no haya sidebar
-  function startPolling() {
-    if (!getToken()) { nxSetAppBadge(0); return; }
-    fetchNotifs();
-    setInterval(fetchNotifs, 10000);
+  async function openItem(n) {
+    var url = getUrl(n);
+    if (!+n.is_read) { try { await api('notifications/' + n.id, 'PUT'); } catch (e) {} }
+    close(); if (url) location.href = url; else load();
   }
 
-  async function fetchNotifs() {
-    if (!getToken()) return;
-    try {
-      var res = await fetch('/api/notifications', { headers: { Authorization: 'Bearer '+getToken() } });
-      var data = await res.json();
-      if (!data.success) return;
-      var unread = data.data.unread || 0;
-      var badge = document.getElementById('nx-badge');
-      if (badge) { badge.textContent = unread>99?'99+':unread; badge.style.display = unread>0?'flex':'none'; }
-      nxSetAppBadge(unread);
-      if (unread > _lastUnread && _lastUnread !== null) {
-        var bell = document.getElementById('nx-bell');
-        if (bell) { bell.classList.add('sb-qbtn--ping'); setTimeout(function(){ bell.classList.remove('sb-qbtn--ping'); },1500); }
+  // ── Panel ──
+  function item(n, pend) {
+    var k = kind(n);
+    return '<div class="nxa-row"><button type="button" class="nxa-go" data-id="' + n.id + '"><span class="nxa-ic ' + (pend ? k[1] : 'off') + '">' + svg(k[0]) + '</span><span class="nxa-tx"><b>' + _nxEsc(clean(n.title)) + '</b><small>' + _nxEsc(n.message) + '</small><small class="h">' + timeAgo(n.created_at) + '</small></span></button>' + (pend ? '<button type="button" class="nxa-ok" data-ok="' + n.id + '" aria-label="Marcar como atendido" title="Atendido">' + svg('check') + '</button>' : '') + '</div>';
+  }
+  function lists() {
+    var L = _data.notifications || [], p = L.filter(function (n) { return !+n.is_read; }), o = L.filter(function (n) { return +n.is_read; }).slice(0, 15);
+    _open.querySelector('#nxaP').innerHTML = p.length ? '<h3>Por atender' + (p.length > 1 ? '<button type="button" class="nxa-lk" data-ok="0">Marcar todo</button>' : '') + '</h3>' + p.map(function (n) { return item(n, 1); }).join('') : '<p class="nxa-no">No tienes avisos por atender.</p>';
+    _open.querySelector('#nxaO').innerHTML = o.length ? '<h3>Atendidos<button type="button" class="nxa-lk red" data-del>Borrar todo</button></h3>' + o.map(function (n) { return item(n, 0); }).join('') : '';
+  }
+  function sw(id, on, t, s, dis) { return '<label class="nxa-sw"><input type="checkbox" role="switch" id="' + id + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + '><i></i><span><b>' + t + '</b><small>' + s + '</small></span></label>'; }
+  async function options() {
+    var st = await NXPush.status(); if (!_open) return;
+    _open.querySelector('#nxaD').innerHTML = '<h3>En este dispositivo</h3>' + sw('nxaS', soundOn(), 'Sonido', 'Suena mientras tengas la app abierta') +
+      (st.no ? '<div class="nxa-note">' + svg('bell') + '<span>' + _nxEsc(st.no) + '</span></div>' : sw('nxaN', st.on, 'Notificaciones', 'Llegan aunque tengas la app cerrada')) +
+      (!st.no && !st.on ? '<div class="nxa-note">' + svg('bell') + '<span>' + (nxCurrentUser().role === 'repartidor' ? 'Actívalas para enterarte de cada pedido aunque tengas la app cerrada.' : 'Actívalas para no perderte ningún aviso con la app cerrada.') + '</span></div>' : '');
+    _open.querySelector('#nxaT2').hidden = !st.on;
+  }
+  function close() { if (!_open) return; var d = _open; _open = null; d.classList.remove('in'); document.body.style.overflow = ''; setTimeout(function () { d.remove(); }, 180); if (d._back && d._back.focus) d._back.focus(); }
+  function open() {
+    if (_open || !getToken()) return;
+    var d = document.createElement('div'); d.id = 'nxAvisos'; d._back = document.activeElement;
+    d.innerHTML = '<div class="nxa-box" role="dialog" aria-modal="true" aria-label="Avisos" tabindex="-1"><header><h2>Avisos</h2><button type="button" class="nxa-x" data-x aria-label="Cerrar">' + svg('close') + '</button></header><div class="nxa-body"><section id="nxaP"></section><section id="nxaD"></section><section id="nxaO"></section></div><footer><button type="button" data-t>' + svg('sound') + 'Probar sonido</button><button type="button" id="nxaT2" data-t2 hidden>' + svg('bell') + 'Probar notificación</button></footer></div>';
+    document.body.appendChild(d); document.body.style.overflow = 'hidden'; _open = d; lists(); options(); load(); void d.offsetWidth; d.classList.add('in'); d.firstChild.focus();
+    var sb = document.querySelector('.sidebar.open'); if (sb && typeof window.toggleSidebar === 'function') window.toggleSidebar();
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    d.addEventListener('click', async function (e) {
+      if (e.target === d) return close();
+      var b = e.target.closest('button'); if (!b) return;
+      if ('x' in b.dataset) return close();
+      if ('t' in b.dataset) return ring(1);
+      if ('t2' in b.dataset) {
+        b.disabled = true;
+        try { var r = await api('push/test', 'POST', {}); nxToast(r.success ? 'Enviada. Debe aparecer en unos segundos.' : (r.message || 'No se pudo enviar'), !r.success); } catch (x) { nxToast('Sin conexión. Intenta de nuevo.', 1); }
+        b.disabled = false; return;
       }
-      _lastUnread = unread;
-      if (_notifOpen) renderList(data.data.notifications || []);
-    } catch(e) {}
-  }
-
-  function renderList(notifs) {
-    var list = document.getElementById('nx-list');
-    if (!list) return;
-    if (!notifs.length) {
-      list.innerHTML = '<div style="padding:60px 24px;text-align:center"><div style="font-size:2.5rem;margin-bottom:12px">🔔</div><div style="color:#6b7280;font-size:.9rem">Sin notificaciones</div></div>';
-      return;
-    }
-    list.innerHTML = notifs.map(function(n) {
-      var url = getUrl(n);
-      var icon = typeIcon(n.type);
-      var bg = n.is_read ? 'white' : '#eff6ff';
-      var borderL = n.is_read ? 'transparent' : '#3b82f6';
-      return '<div class="nx-item" data-id="'+n.id+'" data-url="'+(url ? url.replace(/"/g,'&quot;') : '')+'" '+
-        'style="display:flex;gap:14px;padding:16px 20px;border-bottom:1px solid #f1f5f9;background:'+bg+';border-left:3px solid '+borderL+';cursor:pointer;transition:.15s">' +
-        '<div style="width:40px;height:40px;border-radius:50%;background:'+(n.is_read?'#f1f5f9':'#dbeafe')+';display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0">'+icon+'</div>'+
-        '<div style="flex:1;min-width:0">'+
-          '<div style="font-size:.85rem;font-weight:'+(n.is_read?'400':'600')+';color:#0f172a;line-height:1.4;margin-bottom:3px">'+_nxEsc(n.title)+'</div>'+
-          '<div style="font-size:.78rem;color:#64748b;line-height:1.4;margin-bottom:4px">'+_nxEsc(n.message)+'</div>'+
-          '<div style="font-size:.7rem;color:#94a3b8">'+timeAgo(n.created_at)+'</div>'+
-        '</div>'+
-        (url ? '<div style="color:#94a3b8;font-size:.9rem;align-self:center">›</div>' : '')+
-      '</div>';
-    }).join('');
-
-    // Adjuntar listeners en lugar de onclick inline (evita problemas con comillas en URL)
-    list.querySelectorAll('.nx-item').forEach(function(item) {
-      item.addEventListener('click', async function() {
-        var id = this.dataset.id;
-        var url = this.dataset.url;
-        await fetch('/api/notifications/'+id, { method:'PUT', headers:{ Authorization:'Bearer '+getToken() } });
-        closePanel();
-        if (url) window.location.href = url;
-        else fetchNotifs();
-      });
+      if (b.dataset.id) { var n = (_data.notifications || []).find(function (x) { return String(x.id) === b.dataset.id; }); if (n) openItem(n); return; }
+      if (b.dataset.ok != null) { b.disabled = true; try { await api('notifications' + (b.dataset.ok === '0' ? '' : '/' + b.dataset.ok), 'PUT'); } catch (x) {} return load(); }
+      if ('del' in b.dataset) { if (b.dataset.sure) { try { await api('notifications/leidas', 'DELETE'); } catch (x) {} return load(); } b.dataset.sure = '1'; b.textContent = '¿Seguro? Borrar'; }
+    });
+    d.addEventListener('change', async function (e) {
+      if (e.target.id === 'nxaS') { store('nx_sonido', e.target.checked ? '1' : '0'); if (e.target.checked) ring(1); }
+      if (e.target.id === 'nxaN') {
+        e.target.disabled = true;
+        try { if (e.target.checked) { await NXPush.on(); nxToast('Notificaciones activadas en este dispositivo'); } else { await NXPush.off(); nxToast('Notificaciones desactivadas en este dispositivo'); } }
+        catch (x) { nxToast(x && x.message ? x.message : 'No se pudo cambiar', 1); }
+        options();
+      }
     });
   }
+  window.nxOpenAvisos = open;
 
-  function togglePanel() { _notifOpen ? closePanel() : openPanel(); }
-
-  async function openPanel() {
-    _notifOpen = true;
-    var panel = document.getElementById('nx-panel');
-    var drawer = document.getElementById('nx-drawer');
-    if (!panel) return;
-    panel.style.display = 'block';
-    document.body.style.overflow = 'hidden';
-    setTimeout(function(){ if(drawer) drawer.style.transform='translateX(0)'; }, 10);
-    try {
-      var res = await fetch('/api/notifications', { headers:{ Authorization:'Bearer '+getToken() } });
-      var data = await res.json();
-      if (data.success) renderList(data.data.notifications || []);
-    } catch(e) {}
+  // ── Botones de campana ──
+  function initBell() {
+    if (!getToken()) return;
+    var head = document.querySelector('.sidebar-logo');
+    if (head && !document.getElementById('nx-bell')) {
+      if (window.nxEnhanceSidebar) window.nxEnhanceSidebar();
+      var row = head.querySelector('.sb-quick'); if (!row) { row = document.createElement('div'); row.className = 'sb-quick'; head.appendChild(row); }
+      var bell = document.createElement('button'); bell.id = 'nx-bell'; bell.className = 'sb-qbtn'; bell.type = 'button'; bell.title = 'Avisos'; bell.setAttribute('aria-label', 'Avisos'); bell.onclick = open;
+      bell.innerHTML = svg('bell') + '<span id="nx-badge" class="sb-badge" style="display:none">0</span>'; row.appendChild(bell);
+      if (nxCurrentUser().role === 'cliente') [
+        { href: '/cliente/perfil.html', title: 'Mi Perfil', icon: 'user', cls: '' },
+        { href: 'https://www.facebook.com/share/18Fbqca6CW/', title: 'Facebook', icon: 'facebook', cls: ' sb-qbtn--fb', ext: true },
+        { href: 'https://www.tiktok.com/@nuevaexpress', title: 'TikTok', icon: 'tiktok', cls: ' sb-qbtn--tt', ext: true }
+      ].forEach(function (q) { var a = document.createElement('a'); a.href = q.href; a.title = q.title; a.className = 'sb-qbtn' + q.cls; if (q.ext) { a.target = '_blank'; a.rel = 'noopener'; } a.innerHTML = svg(q.icon); row.appendChild(a); });
+      // Paneles sin barra superior en el celular (administrador): campana fija arriba
+      if (!document.querySelector('.cx-top')) { var t = document.createElement('button'); t.id = 'nxTopBell'; t.type = 'button'; t.className = 'no-print'; t.setAttribute('aria-label', 'Avisos'); t.innerHTML = svg('bell') + '<span id="nxTopBadge" class="sb-badge" style="display:none">0</span>'; t.onclick = open; document.body.appendChild(t); }
+      paint();
+    }
+  }
+  function start() {
+    initBell(); if (!getToken()) { appBadge(0); return; }
+    load(); setInterval(load, 10000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+    // La notificación llegó a este dispositivo: se consulta de inmediato, sin esperar los 10 segundos
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'NX_PUSH') load(); });
   }
 
-  function closePanel() {
-    _notifOpen = false;
-    var drawer = document.getElementById('nx-drawer');
-    var panel = document.getElementById('nx-panel');
-    if (drawer) drawer.style.transform = 'translateX(100%)';
-    setTimeout(function(){
-      if (panel) panel.style.display = 'none';
-      document.body.style.overflow = '';
-    }, 260);
-    fetchNotifs();
-  }
+  var css = document.createElement('style');
+  css.textContent = '#nxAvisos{position:fixed;inset:0;z-index:3200;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(15,23,42,.5);opacity:0;transition:opacity .18s;font-family:"Plus Jakarta Sans",system-ui,"Segoe UI",Roboto,sans-serif;color:#0f172a}#nxAvisos.in{opacity:1}#nxAvisos *{box-sizing:border-box}' +
+    '.nxa-box{width:100%;max-width:460px;max-height:min(88vh,760px);max-height:min(88dvh,760px);display:flex;flex-direction:column;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 30px 70px -20px rgba(15,23,42,.55);outline:0;transform:translateY(10px);transition:transform .18s}#nxAvisos.in .nxa-box{transform:none}' +
+    '.nxa-box header{display:flex;align-items:center;justify-content:space-between;padding:18px 14px 10px 22px}.nxa-box h2{margin:0;font-size:1.3rem;font-weight:800;letter-spacing:-.02em}.nxa-x{width:44px;height:44px;border:0;border-radius:14px;background:none;color:#475569;cursor:pointer;display:grid;place-items:center}.nxa-x:hover{background:#f1f5f9}.nxa-x svg{width:22px;height:22px}' +
+    '.nxa-body{overflow-y:auto;overscroll-behavior:contain;padding:0 22px 12px;flex:1}.nxa-body h3{display:flex;align-items:center;justify-content:space-between;margin:16px 0 4px;font-size:.92rem;font-weight:800;min-height:32px}.nxa-lk{border:0;background:none;color:#2563b8;font:700 .84rem inherit;font-family:inherit;padding:8px 0 8px 12px;cursor:pointer}.nxa-lk.red{color:#b91c1c}.nxa-no{text-align:center;color:#64748b;padding:22px 0 10px;margin:0}' +
+    '.nxa-row{display:flex;align-items:center;border-bottom:1px solid #eef1f6}.nxa-row:last-child{border:0}.nxa-go{flex:1;min-width:0;display:flex;gap:13px;align-items:flex-start;padding:12px 0;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}.nxa-tx{min-width:0;flex:1}.nxa-tx b{display:block;font-weight:700;font-size:.95rem;line-height:1.3;overflow-wrap:anywhere}.nxa-tx small{display:block;font-size:.84rem;color:#526077;line-height:1.4;margin-top:2px;overflow-wrap:anywhere}.nxa-tx small.h{font-size:.78rem}' +
+    '.nxa-ic{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:none}.nxa-ic svg{width:21px;height:21px}.nxa-ic.bl{background:#e3effc;color:#2563b8}.nxa-ic.am{background:#fdebc8;color:#8a4b00}.nxa-ic.gr{background:#d9f5e5;color:#0f6b3d}.nxa-ic.vi{background:#ece7fd;color:#5b3cc4}.nxa-ic.rd{background:#fde4e4;color:#b91c1c}.nxa-ic.off{background:#eef2f7;color:#64748b}' +
+    '.nxa-ok{width:46px;height:46px;border:0;border-radius:14px;background:none;color:#475569;cursor:pointer;display:grid;place-items:center;flex:none}.nxa-ok:hover{background:#d9f5e5;color:#0f6b3d}.nxa-ok svg{width:22px;height:22px}' +
+    '.nxa-sw{display:flex;gap:14px;align-items:flex-start;padding:9px 0;cursor:pointer;position:relative}.nxa-sw input{position:absolute;opacity:0;width:50px;height:30px;margin:0}.nxa-sw i{width:50px;height:30px;border-radius:15px;background:#c5cfdb;flex:none;position:relative;transition:background .15s}.nxa-sw i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.3);transition:transform .15s}.nxa-sw input:checked+i{background:#17864f}.nxa-sw input:checked+i::after{transform:translateX(20px)}.nxa-sw input:disabled+i{opacity:.55}.nxa-sw input:focus-visible+i{outline:3px solid #2563b8;outline-offset:2px}.nxa-sw b{display:block;font-weight:700;font-size:.95rem}.nxa-sw small{display:block;font-size:.84rem;color:#526077;margin-top:1px}' +
+    '.nxa-note{display:flex;gap:10px;margin:6px 0 4px;padding:12px 14px;border-radius:14px;background:#e3effc;color:#1c4a86;font-size:.86rem;line-height:1.4}.nxa-note svg{width:20px;height:20px;flex:none}' +
+    '.nxa-box footer{display:flex;gap:10px;padding:14px 22px calc(16px + env(safe-area-inset-bottom));border-top:1px solid #e6ebf2}.nxa-box footer button{flex:1;min-width:0;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #d5dde8;border-radius:14px;background:#fff;color:#0f172a;font:700 .86rem inherit;font-family:inherit;cursor:pointer}.nxa-box footer button[hidden]{display:none}.nxa-box footer button:disabled{opacity:.5}.nxa-box footer svg{width:20px;height:20px;flex:none}@media(max-width:380px){.nxa-box footer svg{display:none}.nxa-body,.nxa-box footer{padding-left:16px;padding-right:16px}}' +
+    '#nxBanners{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:3300;display:grid;gap:8px;max-width:460px;margin:0 auto;font-family:"Plus Jakarta Sans",system-ui,sans-serif;pointer-events:none}.nxa-ban{pointer-events:auto;display:flex;gap:13px;align-items:flex-start;width:100%;padding:13px 15px;border:0;border-radius:18px;background:#fff;color:#0f172a;text-align:left;font:inherit;box-shadow:0 18px 40px -14px rgba(15,23,42,.55),0 0 0 1px rgba(15,23,42,.06);cursor:pointer}' +
+    '#nxTopBell{display:none;position:fixed;top:12px;right:12px;z-index:190;width:42px;height:42px;border-radius:12px;background:#fff;border:1px solid #e8ebf0;color:#1e293b;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px -8px rgba(15,23,42,.35)}#nxTopBell svg{width:21px;height:21px}@media(max-width:768px){#nxTopBell{display:inline-flex}}@media print{#nxTopBell,#nxAvisos,#nxBanners{display:none!important}}' +
+    '@keyframes nxaRing{0%,100%{transform:none}15%,45%{transform:rotate(14deg)}30%,60%{transform:rotate(-14deg)}75%{transform:rotate(6deg)}}@media(prefers-reduced-motion:no-preference){.nxa-ring svg{animation:nxaRing .9s ease}}';
+  document.head.appendChild(css);
 
-  async function markAll() {
-    await fetch('/api/notifications', { method:'PUT', headers:{ Authorization:'Bearer '+getToken() } });
-    fetchNotifs();
-  }
-
-  async function deleteAll() {
-    if (!confirm('¿Borrar todas las notificaciones?')) return;
-    await fetch('/api/notifications', { method:'DELETE', headers:{ Authorization:'Bearer '+getToken() } });
-    var list = document.getElementById('nx-list');
-    if (list) list.innerHTML = '<div style="padding:60px 24px;text-align:center"><div style="font-size:2.5rem;margin-bottom:12px">🔔</div><div style="color:#6b7280;font-size:.9rem">Sin notificaciones</div></div>';
-    _lastUnread = 0;
-    var badge = document.getElementById('nx-badge');
-    if (badge) badge.style.display = 'none';
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function(){ initBell(); startPolling(); });
-  } else {
-    setTimeout(initBell, 500);
-    startPolling();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else setTimeout(start, 300);
 })();
+// Mensaje corto en pantalla
+function nxToast(m, bad) {
+  var d = document.createElement('div'); d.setAttribute('role', 'status'); d.textContent = m;
+  d.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:3400;max-width:calc(100vw - 32px);width:max-content;padding:12px 18px;border-radius:14px;color:#fff;font:600 .9rem "Plus Jakarta Sans",system-ui,sans-serif;box-shadow:0 14px 30px -12px rgba(15,23,42,.6);background:' + (bad ? '#b91c1c' : '#0f172a');
+  document.body.appendChild(d); setTimeout(function () { d.remove(); }, bad ? 5000 : 3200);
+}
 // ── Sistema de actualización de app ─────────────────────────
 (function() {
-  var APP_VERSION = '1.0.18'; // Incrementar en cada deploy importante
+  var APP_VERSION = '1.0.19'; // Incrementar en cada deploy importante
   var stored = localStorage.getItem('nx_app_version');
 
   function forceUpdateFn() {
