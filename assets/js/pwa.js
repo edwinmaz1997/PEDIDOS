@@ -38,8 +38,17 @@ window.nxSyncPush = nxSyncPush;
 
 // ── Notificaciones propias (no dependen de OneSignal) ─────────
 // Trabajador aparte en /push/, con su propia suscripción. Si OneSignal no carga o falla, estas siguen llegando.
+function nxWait(p, ms) { return new Promise(function (ok, no) { var t = setTimeout(function () { var e = new Error('Sin respuesta'); e.nxTime = 1; no(e); }, ms); p.then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); no(e); }); }); }
+// Pide el permiso. También se entera si la persona lo cambia desde el candado de la dirección, aunque el mensaje no haya aparecido
+function nxAskPermission() {
+  if (Notification.permission !== 'default') return Promise.resolve(Notification.permission);
+  return new Promise(function (ok) {
+    try { var r = Notification.requestPermission(ok); if (r && r.then) r.then(ok, function () { ok(Notification.permission); }); } catch (e) { ok(Notification.permission); }
+    var t = setInterval(function () { if (Notification.permission !== 'default') { clearInterval(t); ok(Notification.permission); } }, 700); setTimeout(function () { clearInterval(t); }, 180000);
+  });
+}
 var NXPush = {
-  active: false,
+  active: false, error: '', busy: '',
   supported: function () { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; },
   bytes: function (s) { var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, function (c) { return c.charCodeAt(0); }); },
   reg: async function () {
@@ -65,7 +74,17 @@ var NXPush = {
     k = await fetch('/api/push/key').then(function (x) { return x.json(); }); k = k && k.data && k.data.key; if (!k) throw new Error('El servidor no tiene lista la llave de notificaciones');
     k = this.bytes(k);
     if (s && s.options && s.options.applicationServerKey && String(new Uint8Array(s.options.applicationServerKey)) !== String(k)) { await s.unsubscribe(); s = null; }
-    if (!s) s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+    if (!s) {
+      var opt = { userVisibleOnly: true, applicationServerKey: k };
+      try { s = await nxWait(r.pushManager.subscribe(opt), 12000); }
+      catch (e) {
+        // A veces el navegador se queda sin responder: se registra de nuevo y se intenta una vez más
+        try { await r.unregister(); } catch (x0) {}
+        r = await this.reg();
+        try { s = await nxWait(r.pushManager.subscribe(opt), 12000); }
+        catch (e2) { throw new Error(e2 && e2.nxTime ? 'El servicio de notificaciones del navegador no respondió. Revisa tu conexión y vuelve a intentar.' : 'El navegador no permitió registrar este dispositivo' + (e2 && e2.message ? ' (' + e2.message + ')' : '') + '.'); }
+      }
+    }
     var j = s.toJSON(), x = await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }) });
     if (!x.ok) throw new Error('No se pudo registrar el dispositivo (' + x.status + ')');
     try { localStorage.setItem('nx_push_propio', user.id + '|' + s.endpoint.slice(-24) + '|' + Date.now()); } catch (e) {}
@@ -80,12 +99,20 @@ var NXPush = {
     if (!this.supported()) return { no: 'Este navegador no permite notificaciones. Usa Chrome.' };
     if (Notification.permission === 'denied') return { no: 'Están bloqueadas. Actívalas en los permisos de NuevaExpress, en la configuración de tu navegador o teléfono.' };
     if (Notification.permission !== 'granted' || nxPushOff()) return { on: false };
-    try { var r = await navigator.serviceWorker.getRegistration('/push/'); return { on: !!(r && await r.pushManager.getSubscription()) }; } catch (e) { return { on: false }; }
+    try { var r = await navigator.serviceWorker.getRegistration('/push/'); if (r && await r.pushManager.getSubscription()) return { on: true }; } catch (e) {}
+    // Las propias no se pudieron registrar, pero este dispositivo sí recibe por OneSignal
+    try { if (window.OneSignal && OneSignal.User.PushSubscription.optedIn) return { on: true, alt: true }; } catch (e) {}
+    return { on: false };
   },
-  on: async function () {
-    if (await Notification.requestPermission() !== 'granted') throw new Error('No diste permiso para las notificaciones');
+  // Solo termina bien cuando el dispositivo quedó registrado de verdad
+  on: async function (step) {
+    step = step || function () {}; this.error = '';
+    if (Notification.permission === 'default') step('Toca "Permitir" en el mensaje de tu navegador. Si no aparece, toca el ícono junto a la dirección de la página y permite las notificaciones.');
+    if (await nxAskPermission() !== 'granted') throw new Error('No diste permiso para las notificaciones');
+    step('Registrando este dispositivo…');
     try { localStorage.removeItem('nx_push_off'); } catch (e) {}
-    await this.sync(true); window.OneSignalDeferred.push(function (OneSignal) { return nxSyncPush(OneSignal); });
+    if (!await this.sync(true)) throw new Error('Tu sesión no está completa. Cierra sesión, entra de nuevo y actívalas.');
+    window.OneSignalDeferred.push(function (OneSignal) { return nxSyncPush(OneSignal); });
     var b = document.getElementById('nxPushAsk'); if (b) b.remove();
   },
   off: async function () {
@@ -96,7 +123,8 @@ var NXPush = {
   }
 };
 window.NXPush = NXPush;
-NXPush.sync().catch(function (e) { console.warn('Notificaciones propias', e); }).then(function () { nxMaybeAskPush(null); });
+NXPush.ready = NXPush.sync().catch(function (e) { NXPush.error = (e && e.message) || ''; console.warn('Notificaciones propias', e); });
+NXPush.ready.then(function () { nxMaybeAskPush(null); });
 
 OneSignalDeferred.push(async function(OneSignal) {
   await OneSignal.init({
@@ -214,7 +242,7 @@ function requestNotificationPermission() {
 
   // Primero las propias: piden el permiso directo al navegador y no dependen de que cargue OneSignal
   if (NXPush.supported()) {
-    Notification.requestPermission().then(async function (p) {
+    nxAskPermission().then(async function (p) {
       if (p !== 'granted') { alert('No se concedió el permiso. Puedes activarlas luego desde la configuración del navegador.'); return; }
       var ok = false, err = null;
       try { localStorage.removeItem('nx_push_off'); ok = await NXPush.sync(true); } catch (e) { err = e; console.warn('Notificaciones propias', e); }
@@ -575,18 +603,18 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
   }
   function sw(id, on, t, s, dis) { return '<label class="nxa-sw"><input type="checkbox" role="switch" id="' + id + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + '><i></i><span><b>' + t + '</b><small>' + s + '</small></span></label>'; }
   async function options() {
-    var st = await NXPush.status(); if (!_open) return;
+    var st = await NXPush.status(); if (!_open) return; var bz = NXPush.busy;
     _open.querySelector('#nxaD').innerHTML = '<h3>En este dispositivo</h3>' + sw('nxaS', soundOn(), 'Sonido', 'Suena mientras tengas la app abierta') +
-      (st.no ? '<div class="nxa-note">' + svg('bell') + '<span>' + _nxEsc(st.no) + '</span></div>' : sw('nxaN', st.on, 'Notificaciones', 'Llegan aunque tengas la app cerrada')) +
-      (!st.no && !st.on ? '<div class="nxa-note">' + svg('bell') + '<span>' + (nxCurrentUser().role === 'repartidor' ? 'Actívalas para enterarte de cada pedido aunque tengas la app cerrada.' : 'Actívalas para no perderte ningún aviso con la app cerrada.') + '</span></div>' : '');
-    _open.querySelector('#nxaT2').hidden = !st.on;
+      (st.no ? '<div class="nxa-note">' + svg('bell') + '<span>' + _nxEsc(st.no) + '</span></div>' : sw('nxaN', st.on && !bz, 'Notificaciones', bz ? 'Activando…' : 'Llegan aunque tengas la app cerrada', !!bz)) +
+      (!st.no && (bz || (!st.on && NXPush.error)) ? '<div class="nxa-note' + (bz ? '' : ' bad') + '" role="status">' + svg('bell') + '<span>' + _nxEsc(bz || NXPush.error) + '</span></div>' : !st.no && !st.on ? '<div class="nxa-note">' + svg('bell') + '<span>' + (nxCurrentUser().role === 'repartidor' ? 'Actívalas para enterarte de cada pedido aunque tengas la app cerrada.' : 'Actívalas para no perderte ningún aviso con la app cerrada.') + '</span></div>' : '');
+    _open.querySelector('#nxaT2').hidden = !st.on || !!st.alt || !!bz;
   }
   function close() { if (!_open) return; var d = _open; _open = null; d.classList.remove('in'); document.body.style.overflow = ''; setTimeout(function () { d.remove(); }, 180); if (d._back && d._back.focus) d._back.focus(); }
   function open() {
     if (_open || !getToken()) return;
     var d = document.createElement('div'); d.id = 'nxAvisos'; d._back = document.activeElement;
     d.innerHTML = '<div class="nxa-box" role="dialog" aria-modal="true" aria-label="Avisos" tabindex="-1"><header><h2>Avisos</h2><button type="button" class="nxa-x" data-x aria-label="Cerrar">' + svg('close') + '</button></header><div class="nxa-body"><section id="nxaP"></section><section id="nxaD"></section><section id="nxaO"></section></div><footer><button type="button" data-t>' + svg('sound') + 'Probar sonido</button><button type="button" id="nxaT2" data-t2 hidden>' + svg('bell') + 'Probar notificación</button></footer></div>';
-    document.body.appendChild(d); document.body.style.overflow = 'hidden'; _open = d; lists(); options(); load(); void d.offsetWidth; d.classList.add('in'); d.firstChild.focus();
+    document.body.appendChild(d); document.body.style.overflow = 'hidden'; _open = d; lists(); options(); if (NXPush.ready) NXPush.ready.then(function () { if (_open === d && !NXPush.busy) options(); }); load(); void d.offsetWidth; d.classList.add('in'); d.firstChild.focus();
     var sb = document.querySelector('.sidebar.open'); if (sb && typeof window.toggleSidebar === 'function') window.toggleSidebar();
     d.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
     d.addEventListener('click', async function (e) {
@@ -606,10 +634,11 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
     d.addEventListener('change', async function (e) {
       if (e.target.id === 'nxaS') { store('nx_sonido', e.target.checked ? '1' : '0'); if (e.target.checked) ring(1); }
       if (e.target.id === 'nxaN') {
-        e.target.disabled = true;
-        try { if (e.target.checked) { await NXPush.on(); nxToast('Notificaciones activadas en este dispositivo'); } else { await NXPush.off(); nxToast('Notificaciones desactivadas en este dispositivo'); } }
-        catch (x) { nxToast(x && x.message ? x.message : 'No se pudo cambiar', 1); }
-        options();
+        var want = e.target.checked; e.target.disabled = true;
+        // El interruptor se enciende hasta que el dispositivo queda registrado, no antes
+        try { if (want) { NXPush.busy = 'Un momento…'; await NXPush.on(function (m) { NXPush.busy = m; options(); }); NXPush.busy = ''; nxToast('Notificaciones activadas en este dispositivo'); } else { await NXPush.off(); nxToast('Notificaciones desactivadas en este dispositivo'); } }
+        catch (x) { NXPush.error = x && x.message ? x.message : 'No se pudo cambiar'; nxToast(NXPush.error, 1); }
+        NXPush.busy = ''; options();
       }
     });
   }
@@ -651,7 +680,7 @@ function _nxEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
     '.nxa-ic{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:none}.nxa-ic svg{width:21px;height:21px}.nxa-ic.bl{background:#e3effc;color:#2563b8}.nxa-ic.am{background:#fdebc8;color:#8a4b00}.nxa-ic.gr{background:#d9f5e5;color:#0f6b3d}.nxa-ic.vi{background:#ece7fd;color:#5b3cc4}.nxa-ic.rd{background:#fde4e4;color:#b91c1c}.nxa-ic.off{background:#eef2f7;color:#64748b}' +
     '.nxa-ok{width:46px;height:46px;border:0;border-radius:14px;background:none;color:#475569;cursor:pointer;display:grid;place-items:center;flex:none}.nxa-ok:hover{background:#d9f5e5;color:#0f6b3d}.nxa-ok svg{width:22px;height:22px}' +
     '.nxa-sw{display:flex;gap:14px;align-items:flex-start;padding:9px 0;cursor:pointer;position:relative}.nxa-sw input{position:absolute;opacity:0;width:50px;height:30px;margin:0}.nxa-sw i{width:50px;height:30px;border-radius:15px;background:#c5cfdb;flex:none;position:relative;transition:background .15s}.nxa-sw i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.3);transition:transform .15s}.nxa-sw input:checked+i{background:#17864f}.nxa-sw input:checked+i::after{transform:translateX(20px)}.nxa-sw input:disabled+i{opacity:.55}.nxa-sw input:focus-visible+i{outline:3px solid #2563b8;outline-offset:2px}.nxa-sw b{display:block;font-weight:700;font-size:.95rem}.nxa-sw small{display:block;font-size:.84rem;color:#526077;margin-top:1px}' +
-    '.nxa-note{display:flex;gap:10px;margin:6px 0 4px;padding:12px 14px;border-radius:14px;background:#e3effc;color:#1c4a86;font-size:.86rem;line-height:1.4}.nxa-note svg{width:20px;height:20px;flex:none}' +
+    '.nxa-note{display:flex;gap:10px;margin:6px 0 4px;padding:12px 14px;border-radius:14px;background:#e3effc;color:#1c4a86;font-size:.86rem;line-height:1.4}.nxa-note.bad{background:#fde4e4;color:#8f1717}.nxa-note svg{width:20px;height:20px;flex:none}' +
     '.nxa-box footer{display:flex;gap:10px;padding:14px 22px calc(16px + env(safe-area-inset-bottom));border-top:1px solid #e6ebf2}.nxa-box footer button{flex:1;min-width:0;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #d5dde8;border-radius:14px;background:#fff;color:#0f172a;font:700 .86rem inherit;font-family:inherit;cursor:pointer}.nxa-box footer button[hidden]{display:none}.nxa-box footer button:disabled{opacity:.5}.nxa-box footer svg{width:20px;height:20px;flex:none}@media(max-width:380px){.nxa-box footer svg{display:none}.nxa-body,.nxa-box footer{padding-left:16px;padding-right:16px}}' +
     '#nxBanners{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:3300;display:grid;gap:8px;max-width:460px;margin:0 auto;font-family:"Plus Jakarta Sans",system-ui,sans-serif;pointer-events:none}.nxa-ban{pointer-events:auto;display:flex;gap:13px;align-items:flex-start;width:100%;padding:13px 15px;border:0;border-radius:18px;background:#fff;color:#0f172a;text-align:left;font:inherit;box-shadow:0 18px 40px -14px rgba(15,23,42,.55),0 0 0 1px rgba(15,23,42,.06);cursor:pointer}' +
     '#nxTopBell{display:none;position:fixed;top:12px;right:12px;z-index:190;width:42px;height:42px;border-radius:12px;background:#fff;border:1px solid #e8ebf0;color:#1e293b;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px -8px rgba(15,23,42,.35)}#nxTopBell svg{width:21px;height:21px}@media(max-width:768px){#nxTopBell{display:inline-flex}}@media print{#nxTopBell,#nxAvisos,#nxBanners{display:none!important}}' +
@@ -668,7 +697,7 @@ function nxToast(m, bad) {
 }
 // ── Sistema de actualización de app ─────────────────────────
 (function() {
-  var APP_VERSION = '1.0.22'; // Incrementar en cada deploy importante
+  var APP_VERSION = '1.0.23'; // Incrementar en cada deploy importante
   var stored = localStorage.getItem('nx_app_version');
 
   function forceUpdateFn() {
