@@ -162,8 +162,8 @@
       </div>
     </div>
 
-    <!-- Suscripción (solo negocios de servicios) -->
-    <div class="report-section" id="tab-saldo"></div>
+    <!-- Aviso para negocios de servicios -->
+    <div class="report-section" id="tab-servicios"></div>
 
   </main>
 </div>
@@ -542,28 +542,20 @@ async function init() {
   if (!biz) { window.location.href = 'crear-negocio.html'; return; }
   bizId = biz.id;
 
-  // Si es negocio de servicios: ocultar tabs de pedidos y mostrar solo la suscripción
+  // Si es negocio de servicios: ocultar tabs de pedidos y mostrar un aviso
   if (biz.business_type === 'servicios') {
     // Ajustar sidebar
     var np = document.getElementById('navProductos'); if(np) np.style.display='none';
     var ns = document.getElementById('navServicios'); if(ns) ns.style.display='block';
-    // Ocultar todos los tabs excepto saldo
+    // Los reportes son de pedidos: los negocios de servicios ven solo un aviso
     document.querySelectorAll('.report-tab').forEach(function(btn) { btn.style.display = 'none'; });
     document.querySelectorAll('.report-section').forEach(function(s) { s.classList.remove('active'); });
-    var saldoTab = document.getElementById('tab-saldo');
-    if (saldoTab) {
-      saldoTab.classList.add('active');
-      // Reemplazar TODO el contenido del tab con la tarjeta fija (elimina selects y caja original)
-      saldoTab.innerHTML =
-        '<div style="background:linear-gradient(135deg,#1a1a2e,#16213e);color:white;border-radius:var(--radius);padding:28px;margin-bottom:20px;text-align:center">' +
-          '<div style="font-size:.9rem;opacity:.7;margin-bottom:8px">Plan de suscripción mensual</div>' +
-          '<div style="font-family:\'Plus Jakarta Sans\',system-ui,\'Segoe UI\',Roboto,sans-serif;font-size:3rem;font-weight:800;margin:12px 0">Q75.00</div>' +
-          '<div style="font-size:.88rem;opacity:.8">Tarifa fija mensual — NuevaExpress</div>' +
-          '<div style="margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,.15);font-size:.8rem;opacity:.65">' +
-            'Incluye: perfil activo en el directorio, panel de administración, soporte técnico y actualizaciones.' +
-          '</div>' +
-        '</div>';
-    }
+    var info = document.getElementById('tab-servicios');
+    info.classList.add('active');
+    info.innerHTML = '<div class="report-card" style="text-align:center;padding:32px 20px">' +
+      '<h3 style="margin:0 0 8px">Los reportes son para negocios con pedidos</h3>' +
+      '<p style="color:var(--muted);font-size:.9rem;margin:0 0 18px">Los clientes te contactan directamente desde tu perfil, por eso aquí no hay ventas que mostrar.</p>' +
+      '<a href="servicios.html" class="btn-primary" style="display:inline-flex;padding:11px 20px">Ver mis servicios</a></div>';
     return; // No cargar los otros reportes
   }
 
