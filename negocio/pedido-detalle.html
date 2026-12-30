@@ -91,7 +91,6 @@
             <div id="itemsList"></div>
             <div style="margin-top:12px">
               <div class="fee-row"><span>Total productos</span><span id="subtotalVal">—</span></div>
-              <div class="fee-row" style="margin-top:6px"><span style="color:var(--success);font-weight:600">Tu ingreso neto</span><span id="netIncomeVal" style="color:var(--success);font-weight:700">—</span></div>
             </div>
           </div>
 
@@ -246,10 +245,9 @@ function initTotalEdit() {
 }
 
 function renderLineEditor() {
-  var svc = parseFloat(order.service_fee||0);
   var del = parseFloat(order.delivery_fee||0);
   var sub = editableLines.reduce(function(s,l){ return s + (l.price * l.qty); }, 0);
-  var tot = sub + del; // total visible = subtotal + delivery (sin service_fee)
+  var tot = sub + del; // total visible = subtotal + delivery
 
   document.getElementById('lineEditor').innerHTML = editableLines.map(function(l, i) {
     return '<div style="display:grid;grid-template-columns:1fr 60px 90px auto;gap:6px;margin-bottom:8px;align-items:center">' +
@@ -302,7 +300,6 @@ async function updateTotal() {
   if (res.success) {
     order.subtotal     = res.data.subtotal;
     order.total        = res.data.total;
-    order.service_fee  = res.data.service_fee;
     order.delivery_fee = res.data.delivery_fee;
     renderItems();
     APP.toast('Precios actualizados y notificados al cliente');
@@ -363,11 +360,9 @@ function renderItems() {
       </div>`;
   }
 
-  var svc = parseFloat(order.service_fee||0);
   var del = parseFloat(order.delivery_fee||0);
   var sub = parseFloat(order.subtotal||0);
   document.getElementById('subtotalVal').textContent  = 'Q'+sub.toFixed(2);
-  document.getElementById('netIncomeVal').textContent = 'Q'+(sub-svc).toFixed(2);
   if (del > 0) {
   }
 }

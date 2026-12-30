@@ -218,7 +218,7 @@ class BusinessController {
             isset($body['opening_hours']) ? json_encode($body['opening_hours']) : null,
             isset($body['accepts_delivery']) ? (int)$body['accepts_delivery'] : 0,
             DELIVERY_FEE_CENTRAL,
-            SERVICE_FEE,
+            0, // sin tarifa de servicio
             $user['role'] === 'admin' ? 1 : 0, // el que crea el administrador ya queda aprobado
             $user['role'] === 'admin' ? 1 : 0, // is_verified
             $nextOrder,

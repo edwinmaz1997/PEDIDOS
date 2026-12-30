@@ -444,7 +444,7 @@ try {
             if ($action === 'orders' && !$adminOrderId && $method === 'GET' && isset($_GET['desde'])) {
                 AuthMiddleware::requireRole('admin');
                 $desde = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['desde']) ? $_GET['desde'] : '2000-01-01';
-                $st = Database::connect()->prepare("SELECT o.id, o.order_number, o.client_id, o.business_id, o.delivery_type, o.status, o.subtotal, o.service_fee, o.delivery_fee, o.total, o.cancel_reason, o.business_response, o.created_at, o.updated_at, b.name AS business_name, u.name AS client_name,
+                $st = Database::connect()->prepare("SELECT o.id, o.order_number, o.client_id, o.business_id, o.delivery_type, o.status, o.subtotal, o.delivery_fee, o.total, o.cancel_reason, o.business_response, o.created_at, o.updated_at, b.name AS business_name, u.name AS client_name,
                     IF(o.status = 'cancelado', EXISTS(SELECT 1 FROM order_status_log l WHERE l.order_id = o.id AND l.status = 'cancelado' AND l.message LIKE 'Cancelado por el cliente%'), 0) AS by_client
                     FROM orders o JOIN businesses b ON o.business_id = b.id JOIN users u ON o.client_id = u.id WHERE o.created_at >= ? OR o.updated_at >= ? ORDER BY o.created_at DESC");
                 $st->execute([$desde, $desde]);

@@ -64,7 +64,7 @@
     <!-- Tab ventas -->
     <div id="tab-ventas">
     <div class="report-header no-print">
-      <div class="page-header" style="margin:0"><h1>📊 Reportes</h1><p>Cobros por negocio y período</p></div>
+      <div class="page-header" style="margin:0"><h1>📊 Reportes</h1><p>Ventas por negocio y período</p></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <select id="modeFilter" onchange="toggleMode()" style="padding:9px 14px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-family:'Plus Jakarta Sans',system-ui,'Segoe UI',Roboto,sans-serif;font-size:.9rem;outline:none;background:white">
           <option value="month">Por mes</option>
@@ -304,14 +304,12 @@ function loadReport() {
   // Summary totals
   var totalOrders    = filtered.length;
   var totalRevenue   = filtered.reduce(function(s,o){ return s + parseFloat(o.subtotal||0) + parseFloat(o.delivery_fee||0); }, 0);
-  var totalServiceFee= filtered.reduce(function(s,o){ return s + parseFloat(o.service_fee||0); }, 0);
   var totalDelivery  = filtered.reduce(function(s,o){ return s + parseFloat(o.delivery_fee||0); }, 0);
   var totalSubtotal  = filtered.reduce(function(s,o){ return s + parseFloat(o.subtotal||0); }, 0);
 
   var periodo = document.getElementById('printPeriod').textContent;
   var strSubtotal = totalSubtotal.toFixed(2);
   var strDelivery = totalDelivery.toFixed(2);
-  var strFee = totalServiceFee.toFixed(2);
   var strGranTotal = (totalSubtotal + totalDelivery).toFixed(2);
 
   document.getElementById('reportSummary').innerHTML = `
@@ -333,9 +331,7 @@ function loadReport() {
         <div style="font-size:.75rem;opacity:.6;margin-top:4px">Negocios + Deliveries</div>
       </div>
     </div>
-    <div style="margin-top:10px;padding:10px 14px;background:rgba(255,255,255,.1);border-radius:8px;font-size:.8rem;opacity:.8">
-      💡 Fees NuevaExpress (Q3 × ${totalOrders} pedidos): <strong>Q${strFee}</strong>
-    </div>`;
+`;
 
   // Render per business
   var bizHtml = '';
@@ -346,7 +342,6 @@ function loadReport() {
       var bid = entry[0]; var data = entry[1];
       var orders = data.orders;
       var bizTotal     = orders.reduce(function(s,o){ return s + parseFloat(o.subtotal||0) + parseFloat(o.delivery_fee||0); }, 0);
-      var bizService   = orders.reduce(function(s,o){ return s + parseFloat(o.service_fee||0); }, 0);
       var bizDelivery  = orders.reduce(function(s,o){ return s + parseFloat(o.delivery_fee||0); }, 0);
       var bizSubtotal  = orders.reduce(function(s,o){ return s + parseFloat(o.subtotal||0); }, 0);
       var deliveryCount= orders.filter(function(o){ return o.delivery_type==='delivery'; }).length;
@@ -355,10 +350,8 @@ function loadReport() {
         '📌 Negocio: *' + data.name + '*\n\n' +
         '📦 Total de pedidos: ' + orders.length + '\n' +
         '🛵 Con delivery: ' + deliveryCount + '\n\n' +
-        '💰 *Detalle de cobros:*\n' +
-        '• Tarifas de servicio (Q3 × ' + orders.length + ' pedidos): Q' + bizService.toFixed(2) + '\n' +
-        '\n_Nota: Las tarifas de delivery (Q' + bizDelivery.toFixed(2) + ') corresponden a los repartidores._\n' +
-        '\n✅ *Total a cobrar a NuevaExpress: Q' + bizService.toFixed(2) + '*\n\n' +
+        '💰 *Ventas en productos: Q' + bizSubtotal.toFixed(2) + '*\n' +
+        '🛵 Envíos cobrados al cliente: Q' + bizDelivery.toFixed(2) + '\n\n' +
         'Generado por NuevaExpress\nnuevaexpress.com'
       );
 
@@ -366,14 +359,13 @@ function loadReport() {
         var d = new Date(o.created_at);
         var sub = parseFloat(o.subtotal||0);
         var del = parseFloat(o.delivery_fee||0);
-        var fee = parseFloat(o.service_fee||0);
         return '<div class="report-order-row">' +
           '<span style="font-weight:600">' + esc(o.order_number) + '</span>' +
           '<span style="color:var(--muted)">' + d.toLocaleDateString('es-GT') + '</span>' +
           '<span>' + esc(o.client_name) + '</span>' +
           '<div style="text-align:right">' +
             '<div style="font-weight:600">Q' + (sub+del).toFixed(2) + ' total</div>' +
-            '<div style="font-size:.72rem;color:var(--muted)">Prod: Q'+sub.toFixed(2)+' · Del: Q'+del.toFixed(2)+' · Fee: Q'+fee.toFixed(2)+'</div>' +
+            '<div style="font-size:.72rem;color:var(--muted)">Prod: Q'+sub.toFixed(2)+' · Del: Q'+del.toFixed(2)+'</div>' +
           '</div>' +
         '</div>';
       }).join('');
@@ -386,17 +378,15 @@ function loadReport() {
               <div style="font-size:.82rem;color:var(--muted);margin-top:3px">${orders.length} pedido${orders.length!==1?'s':''} · ${deliveryCount} con delivery</div>
             </div>
             <div style="text-align:right">
-              <div class="report-biz-total">Cobrar: Q${bizService.toFixed(2)}</div>
-              <div style="font-size:.78rem;color:var(--muted)">Volumen: Q${bizTotal.toFixed(2)}</div>
+              <div class="report-biz-total">Q${bizSubtotal.toFixed(2)}</div>
+              <div style="font-size:.78rem;color:var(--muted)">Con envíos: Q${bizTotal.toFixed(2)}</div>
             </div>
           </div>
 
           <div style="background:var(--off-white);border-radius:var(--radius-sm);padding:12px;margin:8px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">
             <div><div style="font-size:.72rem;color:var(--muted);text-transform:uppercase">Subtotal productos</div><div style="font-weight:700">Q${bizSubtotal.toFixed(2)}</div></div>
             <div><div style="font-size:.72rem;color:var(--muted);text-transform:uppercase">Delivery cobrado</div><div style="font-weight:700">Q${bizDelivery.toFixed(2)}</div></div>
-            <div><div style="font-size:.72rem;color:var(--muted);text-transform:uppercase">Fee NuevaExpress (Q3×ped)</div><div style="font-weight:700;color:var(--success)">Q${bizService.toFixed(2)}</div></div>
             <div><div style="font-size:.72rem;color:var(--muted);text-transform:uppercase">Total cobrado al cliente</div><div style="font-weight:700">Q${(bizSubtotal+bizDelivery).toFixed(2)}</div></div>
-            <div style="background:var(--blue);border-radius:var(--radius-sm);padding:8px;color:white"><div style="font-size:.72rem;opacity:.8;text-transform:uppercase">A COBRAR (NuevaExpress)</div><div style="font-weight:700;font-size:1.1rem">Q${bizService.toFixed(2)}</div></div>
           </div>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px" class="no-print">

@@ -69,7 +69,7 @@
     if (o.boleta_url) h += '<section><h3>Boleta</h3><div class="ap-links"><a href="' + esc(o.boleta_url) + '" target="_blank" rel="noopener">Ver foto</a></div></section>';
     h += '<section><h3>Productos</h3>' + ((o.items || []).map(function (i) { var none = i.unit_price === null || i.unit_price === ''; return '<div class="ap-it"><div><p>' + esc(i.quantity) + ' × ' + esc(i.product_name) + '</p>' + (i.notes ? '<small>' + esc(i.notes) + '</small>' : '') + '</div><b>' + (none ? 'Por cotizar' : q(i.unit_price * i.quantity)) + '</b></div>'; }).join('') || '<p>Sin productos</p>') + '</section>';
     var why = o.cancel_reason || (o.status === 'cancelado' ? o.business_response : ''); if (why) h += '<section class="ap-bad"><h3>Motivo de la cancelación</h3><p>' + esc(why) + '</p></section>';
-    h += '<section class="ap-sum"><div><span>Productos</span><span>' + q(o.subtotal) + '</span></div><div><span>Envío</span><span>' + q(o.delivery_fee) + '</span></div><div class="t"><span>Total del cliente</span><span>' + q((+o.subtotal || 0) + (+o.delivery_fee || 0)) + '</span></div><div><span>Tarifa NuevaExpress, la paga el negocio</span><span>' + q(o.service_fee) + '</span></div></section>';
+    h += '<section class="ap-sum"><div><span>Productos</span><span>' + q(o.subtotal) + '</span></div><div><span>Envío</span><span>' + q(o.delivery_fee) + '</span></div><div class="t"><span>Total del cliente</span><span>' + q((+o.subtotal || 0) + (+o.delivery_fee || 0)) + '</span></div></section>';
     b.innerHTML = h; b.scrollTop = 0;
     var a = b.querySelector('[data-avisar]'); if (a) a.onclick = function () { avisar(id, a); };
     var l = b.querySelector('[data-liberar]'); if (l) l.onclick = function () { liberar(id, l); };

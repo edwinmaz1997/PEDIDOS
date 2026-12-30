@@ -147,7 +147,7 @@ Hosting:
 │   ├── config/
 │   │   ├── config.php          ⚠️ NO está en git (servidor únicamente)
 │   │   │                       Contiene: DB_HOST, DB_NAME, DB_USER, DB_PASS,
-│   │   │                       JWT_SECRET, SERVICE_FEE (Q3), ONESIGNAL_API_KEY
+│   │   │                       JWT_SECRET, ONESIGNAL_API_KEY
 │   │   ├── config.example.php  Plantilla de configuración
 │   │   └── database.php        Conexión PDO singleton
 │   │
@@ -305,7 +305,7 @@ product_extras          Extras opcionales con costo adicional
 orders                  Pedidos
   Campos clave: order_number, client_id, business_id, delivery_type
                 (pickup/delivery/dine_in), delivery_address, notes,
-                subtotal, service_fee (Q3 fijo), delivery_fee, total,
+                subtotal, service_fee (ya no se cobra, 0), delivery_fee, total,
                 status (pendiente/aceptado/en_preparacion/listo/
                         en_camino/entregado/cancelado),
                 estimated_time, preparation_started_at,
@@ -337,11 +337,6 @@ reviews                 Reseñas de clientes (módulo futuro)
 ────────────────────────────────────────────────────────────────────────────────
 4. LÓGICA DE NEGOCIO
 ────────────────────────────────────────────────────────────────────────────────
-
-SERVICE FEE (Q3 por pedido):
-  - Lo cobra NuevaExpress de forma oculta al cliente
-  - Incluido en o.total pero invisible en el frontend del cliente
-  - Los negocios lo pagan a fin de mes (reportes lo detallan)
 
 DELIVERY:
   - El delivery_fee va íntegro al repartidor
@@ -447,8 +442,6 @@ OneSignal:
   App ID:   36b01031-83d9-4f66-bad8-3c32478f9fb2
   SDK:      v16 (página y service worker)
 
-SERVICE_FEE: Q3.00 por pedido
-
 Cuenta bancaria NuevaExpress (para boletas):
   Banco Industrial — Cuenta 1550773 — Edwin Mazariegos
 
@@ -480,10 +473,10 @@ repartidor (role_id: 4)
 9. NOTAS IMPORTANTES PARA DESARROLLO FUTURO
 ────────────────────────────────────────────────────────────────────────────────
 
-1. El campo o.total = subtotal + service_fee + delivery_fee
-   - Lo que va al negocio: subtotal (sin fee ni delivery)
+1. El campo o.total = subtotal + delivery_fee (pedidos anteriores al 30/12/2026 incluyen Q3 de service_fee)
+   - Lo que va al negocio: subtotal (sin delivery)
    - Lo que va al repartidor: subtotal + delivery_fee
-   - Lo que retiene NuevaExpress: service_fee (Q3) + 50% delivery
+   - Lo que retiene NuevaExpress: 50% delivery
 
 2. Los complementos se guardan en notes del order_item con formato:
    "Complemento: fresa, banano | Aderezo: ranch | Extras: helado +Q5.00"

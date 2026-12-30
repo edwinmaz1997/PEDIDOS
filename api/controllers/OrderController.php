@@ -68,12 +68,11 @@ class OrderController {
         $items = $this->itemsFor(array_column($orders, 'id'));
         foreach ($orders as &$order) {
             $order['items'] = $items[$order['id']] ?? [];
-            // client_total = lo que paga el cliente (sin service_fee)
+            // client_total = lo que paga el cliente
             $order['client_total'] = (float)$order['subtotal'] + (float)$order['delivery_fee'];
             if ($user['role'] === 'negocio') {
-                // negocio ve: total que pagó el cliente, y su ingreso neto (subtotal - service_fee)
                 $order['total']      = $order['client_total'];
-                $order['net_income'] = (float)$order['subtotal'] - (float)$order['service_fee'];
+                $order['net_income'] = (float)$order['subtotal'];
             } elseif (in_array($user['role'], ['cliente', 'repartidor'])) {
                 $order['total']       = $order['client_total'];
                 $order['service_fee'] = null;
@@ -133,7 +132,7 @@ class OrderController {
 
         if ($user['role'] === 'negocio') {
             $order['total']      = $order['client_total'];
-            $order['net_income'] = (float)$order['subtotal'] - (float)$order['service_fee'];
+            $order['net_income'] = (float)$order['subtotal'];
         } elseif (in_array($user['role'], ['cliente', 'repartidor'])) {
             $order['total']       = $order['client_total'];
             $order['service_fee'] = null;
@@ -164,7 +163,6 @@ class OrderController {
         if (!$business) Response::notFound('Negocio no encontrado');
 
         // Calculate fees
-        $serviceFee  = SERVICE_FEE;
         if ($deliveryType === 'delivery' && $business['accepts_delivery']) {
             // Check free delivery reward
             $month = date('Y-m');
@@ -222,7 +220,7 @@ class OrderController {
             ];
         }
 
-        $total = $subtotal + $serviceFee + $deliveryFee;
+        $total = $subtotal + $deliveryFee;
 
         // Create order
         $orderNumber = 'PED-' . strtoupper(substr(uniqid(), -8));
@@ -235,7 +233,7 @@ class OrderController {
         $stmt->execute([
             $orderNumber, $user['id'], $businessId, $deliveryType,
             $body['delivery_address'] ?? null, $notes,
-            $subtotal, $serviceFee, $deliveryFee, $total,
+            $subtotal, 0, $deliveryFee, $total,
             isset($body['from_promo']) ? (int)$body['from_promo'] : 0,
             $body['boleta_url'] ?? null,
             isset($body['dine_in_persons']) ? (int)$body['dine_in_persons'] : null,
@@ -288,7 +286,7 @@ class OrderController {
             'order_number' => $orderNumber,
             'subtotal'     => $subtotal,
             'delivery_fee' => $deliveryFee,
-            'total'        => $subtotal + $deliveryFee, // service_fee es ingreso interno, no visible al cliente
+            'total'        => $subtotal + $deliveryFee,
         ], 'Pedido creado exitosamente', 201);
     }
 
@@ -338,7 +336,6 @@ class OrderController {
         }
 
         // Build items & subtotal
-        $serviceFee = SERVICE_FEE;
         $subtotal   = 0;
         $orderItems = [];
         foreach ($items as $item) {
@@ -365,7 +362,7 @@ class OrderController {
         }
         if (empty($orderItems)) Response::error('No se pudieron calcular los productos', 400);
 
-        $total = $subtotal + $serviceFee + $deliveryFee;
+        $total = $subtotal + $deliveryFee;
         $orderNumber = 'PED-' . strtoupper(substr(uniqid(), -8));
 
         $stmt = $this->db->prepare("
@@ -377,7 +374,7 @@ class OrderController {
         $stmt->execute([
             $orderNumber, $clientId, $business['id'], $deliveryType,
             $deliveryAddr, $notes,
-            $subtotal, $serviceFee, $deliveryFee, $total
+            $subtotal, 0, $deliveryFee, $total
         ]);
         $orderId = $this->db->lastInsertId();
 
@@ -476,7 +473,7 @@ class OrderController {
 
         // Email y WhatsApp al admin
         if ($action === 'aceptar' && $order['delivery_type'] === 'delivery') {
-            $total = number_format((float)($order['total'] ?? 0), 2);
+            $total = number_format((float)($order['subtotal'] ?? 0) + (float)($order['delivery_fee'] ?? 0), 2);
             try {
                 $sent = Mailer::sendGeneric(
                     'edwinmmazariegos@gmail.com',

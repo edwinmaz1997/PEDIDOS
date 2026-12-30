@@ -54,7 +54,7 @@
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:24px">
       <div class="page-header" style="margin:0">
         <h1>💸 Pagos a negocios</h1>
-        <p>Ventas netas a transferir (sin delivery ni fee)</p>
+        <p>Ventas netas a transferir (sin delivery)</p>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -197,7 +197,7 @@ async function loadReport() {
   var html = '';
 
   Object.values(byBiz).forEach(function(biz) {
-    // Subtotal neto = subtotal (sin delivery_fee ni service_fee)
+    // Subtotal neto = subtotal (sin delivery_fee)
     var netoTotal = biz.orders.reduce(function(s, o) { return s + parseFloat(o.subtotal || 0); }, 0);
     totalDia += netoTotal;
 
@@ -222,7 +222,7 @@ async function loadReport() {
         '</div>' +
         '<div style="text-align:right">' +
           '<div style="font-weight:700">'+money(o.subtotal)+'</div>' +
-          '<div style="font-size:.72rem;color:var(--muted)">Delivery: '+money(o.delivery_fee)+' · Fee: '+money(o.service_fee)+'</div>' +
+          '<div style="font-size:.72rem;color:var(--muted)">Delivery: '+money(o.delivery_fee)+'</div>' +
         '</div>' +
       '</div>';
     });

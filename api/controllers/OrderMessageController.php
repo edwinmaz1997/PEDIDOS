@@ -111,15 +111,13 @@ class OrderMessageController {
         $order = $this->getOrder($orderId, $user);
 
         $subtotal    = isset($body['subtotal'])    ? (float)$body['subtotal']    : (float)$order['subtotal'];
-        $serviceFee  = (float)$order['service_fee'];
         $deliveryFee = (float)$order['delivery_fee'];
-        $total       = $subtotal + $serviceFee + $deliveryFee;
-        $clientTotal = $subtotal + $deliveryFee; // lo que ve el cliente
+        $total       = $subtotal + $deliveryFee;
 
         $lines   = $body['lines']   ?? [];
         $detail  = $body['detail']  ?? '';
 
-        $this->db->prepare("UPDATE orders SET subtotal = ?, total = ? WHERE id = ?")
+        $this->db->prepare("UPDATE orders SET subtotal = ?, service_fee = 0, total = ? WHERE id = ?")
                  ->execute([$subtotal, $total, $orderId]);
 
         // Actualizar order_items con los precios y productos del negocio
@@ -136,9 +134,9 @@ class OrderMessageController {
             }
         }
 
-        // Notify client con total sin service_fee
+        // Notify client con el total
         $this->notify($order['client_id'], 'total_updated', '💰 Total actualizado',
-            "El negocio actualizó el total de tu pedido #{$order['order_number']} a Q" . number_format($clientTotal, 2), '/cliente/pedido-detalle.html?id='.$orderId);
+            "El negocio actualizó el total de tu pedido #{$order['order_number']} a Q" . number_format($total, 2), '/cliente/pedido-detalle.html?id='.$orderId);
 
         // Build itemized message
         $msg     = "💰 *Desglose del pedido:*
@@ -155,19 +153,17 @@ class OrderMessageController {
                 }
             }
         }
-        // service_fee omitido del mensaje visible (ingreso interno NuevaExpress)
         if ($deliveryFee > 0) $msg .= "Delivery: Q" . number_format($deliveryFee, 2) . "
 ";
-        $msg .= "✅ *Total: Q" . number_format($clientTotal, 2) . "*";
+        $msg .= "✅ *Total: Q" . number_format($total, 2) . "*";
 
         $this->db->prepare("INSERT INTO order_messages (order_id, sender_id, sender_role, message) VALUES (?,?,?,?)")
                  ->execute([$orderId, $user['id'], $user['role'], $msg]);
 
         Response::success([
             'subtotal'    => $subtotal,
-            'service_fee' => $serviceFee,
             'delivery_fee'=> $deliveryFee,
-            'total'       => $clientTotal
+            'total'       => $total
         ], 'Total actualizado');
     }
 

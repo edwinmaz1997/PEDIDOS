@@ -72,7 +72,7 @@
       <div class="stat-card"><div class="stat-label">Usuarios</div><div class="stat-value" id="sUsers">—</div></div>
       <div class="stat-card"><div class="stat-label">Pedidos hoy</div><div class="stat-value" id="sToday">—</div></div>
       <div class="stat-card" onclick="location.href='pedidos.html?estado=pendiente'" style="cursor:pointer"><div class="stat-label">Pendientes</div><div class="stat-value" id="sPending" style="color:var(--warning)">—</div></div>
-      <div class="stat-card"><div class="stat-label">Ingresos hoy (Q)</div><div class="stat-value" id="sRevenue" style="color:var(--success)">—</div></div>
+      <div class="stat-card"><div class="stat-label">Envíos hoy (Q)</div><div class="stat-value" id="sRevenue" style="color:var(--success)">—</div></div>
       <div class="stat-card"><div class="stat-label">Deliveries disp.</div><div class="stat-value" id="sDeliveries">—</div></div>
     </div>
 
@@ -93,7 +93,7 @@
 </div>
 
 <script src="../assets/js/app.js?v=202610222210"></script>
-<script src="/assets/js/admin-pedido.js?v=202612290500"></script>
+<script src="/assets/js/admin-pedido.js?v=202612301640"></script>
 <script>
 const API = '/api';
 var adminUser = JSON.parse(localStorage.getItem('nuevaexpress_user') || '{}');
@@ -112,7 +112,7 @@ async function loadDashboard() {
     document.getElementById('sUsers').textContent = s.total_users;
     document.getElementById('sToday').textContent = s.orders_today;
     document.getElementById('sPending').textContent = s.pending_orders;
-    document.getElementById('sRevenue').textContent = 'Q' + parseFloat(s.revenue_today||0).toFixed(2);
+    document.getElementById('sRevenue').textContent = 'Q' + parseFloat(s.delivery_today||0).toFixed(2);
     document.getElementById('sDeliveries').textContent = s.available_deliveries;
 
     allRecentOrders = data.data.recent_orders || [];
@@ -158,7 +158,7 @@ function adPager(cur, pages, total, fn, noun){
 }
 var recentFiltered = null;
 function adOrderRow(o) {
-  var total = (parseFloat(o.total)-parseFloat(o.service_fee||0)).toFixed(2);
+  var total = (parseFloat(o.subtotal||0)+parseFloat(o.delivery_fee||0)).toFixed(2);
   return '<div class="ad-row" onclick="NXPedido.open('+o.id+')">' +
     '<div class="ad-av" title="'+adTypeLabel(o.delivery_type)+'">'+adTypeIcon(o.delivery_type)+'</div>' +
     '<div class="ad-main">' +

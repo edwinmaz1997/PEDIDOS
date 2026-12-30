@@ -14,7 +14,7 @@ class AdminController {
             'total_users'      => $this->db->query("SELECT COUNT(*) FROM users WHERE is_active=1")->fetchColumn(),
             'total_orders'     => $this->db->query("SELECT COUNT(*) FROM orders")->fetchColumn(),
             'orders_today'     => $this->db->query("SELECT COUNT(*) FROM orders WHERE DATE(created_at)=CURDATE()")->fetchColumn(),
-            'revenue_today'    => $this->db->query("SELECT COALESCE(SUM(service_fee),0) FROM orders WHERE DATE(created_at)=CURDATE() AND status NOT IN ('cancelado')")->fetchColumn(),
+            'delivery_today'   => $this->db->query("SELECT COALESCE(SUM(delivery_fee),0) FROM orders WHERE DATE(created_at)=CURDATE() AND status NOT IN ('cancelado')")->fetchColumn(),
             'pending_orders'   => $this->db->query("SELECT COUNT(*) FROM orders WHERE status='pendiente'")->fetchColumn(),
             'available_deliveries' => $this->db->query("SELECT COUNT(*) FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE d.status='disponible' AND o.status NOT IN ('cancelado','entregado')")->fetchColumn(),
         ];
@@ -40,7 +40,7 @@ class AdminController {
         $dateTo   = $_GET['date_to'] ?? $dateFrom;
         $stmt = $this->db->prepare("
             SELECT d.id, d.status, d.delivered_at,
-                   o.order_number, o.subtotal, o.delivery_fee, o.service_fee, o.total, o.status as order_status,
+                   o.order_number, o.subtotal, o.delivery_fee, o.total, o.status as order_status,
                    u.id as repartidor_id, u.name as repartidor_name,
                    b.name as business_name, b.cash_on_delivery, c.name as client_name
             FROM deliveries d

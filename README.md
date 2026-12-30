@@ -66,5 +66,4 @@ PEDIDOS/
 | repartidor | /repartidor/ | Entregas disponibles |
 
 ## Tarifas (configurables en config.php)
-- **Tarifa de servicio:** Q5.00 por pedido
 - **Tarifa de delivery:** Q15.00 (zonas céntricas)

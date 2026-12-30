@@ -58,7 +58,7 @@
 
     <div class="revenue-bar" id="revenueBar">
       <div class="rev-item"><div class="rev-label">Total pedidos</div><div class="rev-value" id="rTotal">—</div></div>
-      <div class="rev-item"><div class="rev-label">Ingresos tarifas (Q)</div><div class="rev-value" id="rRevenue">—</div></div>
+      <div class="rev-item"><div class="rev-label">Envíos (Q)</div><div class="rev-value" id="rRevenue">—</div></div>
       <div class="rev-item"><div class="rev-label">Deliveries</div><div class="rev-value" id="rDeliveries">—</div></div>
       <div class="rev-item"><div class="rev-label">Pendientes</div><div class="rev-value" id="rPending" style="color:#ffb703">—</div></div>
     </div>
@@ -89,7 +89,7 @@
 </div>
 
 <script src="../assets/js/app.js?v=202610222210"></script>
-<script src="/assets/js/admin-pedido.js?v=202612290500"></script>
+<script src="/assets/js/admin-pedido.js?v=202612301640"></script>
 <script>
   // Recover token from URL hash if localStorage is empty
   (function() {
@@ -129,10 +129,9 @@ async function init(full) {
 
   // Compute revenue summary
   const active = allOrders.filter(o => o.status !== 'cancelado');
-  const totalRevenue = active.reduce((s, o) => s + parseFloat(o.service_fee||0), 0);
   const totalDelivery = active.filter(o => o.delivery_type === 'delivery').reduce((s,o) => s + parseFloat(o.delivery_fee||0), 0);
   document.getElementById('rTotal').textContent = allOrders.length;
-  document.getElementById('rRevenue').textContent = 'Q' + totalRevenue.toFixed(2);
+  document.getElementById('rRevenue').textContent = 'Q' + totalDelivery.toFixed(2);
   document.getElementById('rDeliveries').textContent = allOrders.filter(o=>o.delivery_type==='delivery').length;
   document.getElementById('rPending').textContent = allOrders.filter(o=>o.status==='pendiente').length;
 
@@ -181,7 +180,7 @@ function drawOrders() {
       <div class="ad-main">
         <div class="ad-t"><span class="ad-name">${APP.esc(o.client_name||'Cliente')}</span></div>
         <div class="ad-s"><b>${APP.esc(o.business_name||'')}</b> · #${APP.esc(String(o.order_number||'').replace(/^PED-/,''))}</div>
-        <div class="ad-s">${o.status==='pendiente' && NXPedido.mins(o)<1440 ? '<b style="color:#a65300">'+NXPedido.wait(NXPedido.mins(o))+'</b>' : adShortDate(o.created_at)} · Tarifa <b style="color:#15803d">+${APP.money(o.service_fee)}</b>${parseFloat(o.delivery_fee)>0?' · Envío '+APP.money(o.delivery_fee):''}</div>
+        <div class="ad-s">${o.status==='pendiente' && NXPedido.mins(o)<1440 ? '<b style="color:#a65300">'+NXPedido.wait(NXPedido.mins(o))+'</b>' : adShortDate(o.created_at)}${parseFloat(o.delivery_fee)>0?' · Envío '+APP.money(o.delivery_fee):''}</div>
       </div>
       <div class="ad-r">
         <div class="ad-amt">${APP.money((+o.subtotal||0)+(+o.delivery_fee||0))}</div>
