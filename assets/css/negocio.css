@@ -189,3 +189,58 @@ body.nb .pc-name-in { flex: 1 1 auto; min-width: 0 !important; width: 100%; padd
 .pc-add-label { font-size: .8rem; font-weight: 800; color: #334155; margin-bottom: 8px; }
 .pc-add-row { display: flex; gap: 8px; min-width: 0; }
 .pc-add-btn { width: 100%; margin-top: 10px; justify-content: center; height: 46px; }
+
+/* ============================================================
+   Panel del negocio tipo app (barra inferior + menú Más)
+   ============================================================ */
+.nb-tabs{display:none}
+@media (max-width: 899px){
+  body.nb-app .nb-tabs{position:fixed;left:0;right:0;bottom:0;z-index:1100;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(255,255,255,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid #e9edf3;padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px -22px rgba(15,23,42,.5)}
+  body.nb-app .nb-tabs a, body.nb-app .nb-tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 2px;font:600 .68rem 'Plus Jakarta Sans',system-ui,sans-serif;color:#94a3b8;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  body.nb-app .nb-tab-ic{position:relative;width:46px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center;transition:background .2s}
+  body.nb-app .nb-tab-ic svg{width:22px;height:22px}
+  body.nb-app .nb-tabs .on{color:#0f172a}
+  body.nb-app .nb-tabs .on .nb-tab-ic{background:#e6f0fc;color:#2563b8}
+  body.nb-app .nb-badge{position:absolute;top:-3px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font:800 .62rem/18px 'Plus Jakarta Sans',system-ui,sans-serif;font-style:normal;text-align:center;display:none;box-shadow:0 0 0 2px #fff}
+  body.nb-app .main-content{padding-bottom:calc(96px + env(safe-area-inset-bottom)) !important}
+  body.nb-app .mobile-menu-btn{display:none !important}
+  body.nb-app .cx-top{padding-left:18px}
+  /* Pedidos: cabecera y resumen compactos */
+  body.nb-app.nb-orders .page-header{display:none}
+  body.nb-app.nb-orders #statsGrid{display:none !important}
+  body.nb-app.nb-orders .tab-btn .tc{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#eef2f7;color:#475569;font-size:.7rem;font-weight:800}
+  body.nb-app.nb-orders .tab-btn.active .tc{background:rgba(255,255,255,.18);color:#fff}
+  body.nb-app.nb-orders .tab-btn .tc:empty{display:none}
+  body.nb-app.nb-orders #pendingCount{display:none !important}
+  /* Crear pedido delivery como botón flotante */
+  body.nb-app #btnCrearPedidoWrap{margin:0 !important;height:0}
+  body.nb-app #btnAbrirCrearPedido{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:1050;height:52px;padding:0 20px 0 16px !important;border-radius:999px !important;font-size:.88rem !important;font-weight:800 !important;box-shadow:0 14px 28px -12px rgba(37,99,235,.8) !important}
+  body.nb-app #btnAbrirCrearPedido::before{content:'';width:20px;height:20px;flex-shrink:0;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center/contain no-repeat}
+}
+.nb-today{display:none}
+@media (max-width: 899px){
+  body.nb-app.nb-orders .nb-today{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
+  .nb-today div{background:#fff;border:1px solid #edf0f5;border-radius:16px;padding:10px 12px;box-shadow:0 8px 20px -18px rgba(15,23,42,.45)}
+  .nb-today small{display:block;font-size:.62rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nb-today strong{font-size:1.2rem;font-weight:800;color:#0f172a}
+  .nb-today .warn strong{color:#d97706}
+  .nb-today .ok strong{color:#16a34a}
+}
+/* Menú Más (hoja inferior) */
+.nb-more{position:fixed;inset:0;z-index:1200;background:rgba(15,23,42,.45);display:none;align-items:flex-end;justify-content:center}
+.nb-more.open{display:flex}
+.nb-more-sheet{width:100%;max-width:520px;max-height:85vh;overflow-y:auto;background:#fff;border-radius:24px 24px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));animation:nbUp .2s ease-out}
+@keyframes nbUp{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+.nb-more-grab{width:40px;height:4px;border-radius:4px;background:#e2e8f0;margin:0 auto 14px}
+.nb-more-user{display:flex;align-items:center;gap:12px;padding:4px 4px 14px;border-bottom:1px solid #f1f5f9;margin-bottom:6px}
+.nb-more-user .av{width:42px;height:42px;border-radius:14px;background:#e6f0fc;color:#2563b8;font-weight:800;display:flex;align-items:center;justify-content:center}
+.nb-more-user b{display:block;font-size:.95rem;color:#0f172a}
+.nb-more-user small{font-size:.74rem;color:#94a3b8}
+.nb-more-sheet a,.nb-more-sheet button{width:100%;display:flex;align-items:center;gap:12px;padding:14px 8px;border:0;background:none;border-radius:12px;font:700 .92rem 'Plus Jakarta Sans',system-ui,sans-serif;color:#0f172a;text-decoration:none;cursor:pointer;text-align:left}
+.nb-more-sheet a svg,.nb-more-sheet button svg{width:20px;height:20px;color:#64748b;flex-shrink:0}
+.nb-more-sheet .out{color:#dc2626;margin-top:4px;border-top:1px solid #f1f5f9;border-radius:0}
+.nb-more-sheet .out svg{color:#dc2626}
+/* Contadores en pestañas de pedidos (escritorio) */
+body.nb-orders .tab-btn .tc{margin-left:4px;opacity:.75;font-weight:800}
+body.nb-orders .tab-btn .tc[data-s="pendiente"]{display:none}
+@media (max-width: 899px){ body.nb-app.nb-orders .tab-btn .tc[data-s="pendiente"]{display:inline-flex}  body.nb-app.nb-orders .tab-btn .tc[data-s="pendiente"]:empty{display:none} body.nb-app.nb-orders .tab-btn .tc{opacity:1} }

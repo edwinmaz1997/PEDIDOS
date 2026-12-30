@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/main.css?v=202610222210">
 <link rel="stylesheet" href="/assets/css/cliente.css?v=202611132030">
-<link rel="stylesheet" href="/assets/css/negocio.css?v=202610230045">
+<link rel="stylesheet" href="/assets/css/negocio.css?v=202612301300">
 <style>
 .order-card { background:white;border-radius:var(--radius);border:1px solid var(--border);padding:20px;margin-bottom:16px; }
 .order-header { display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;flex-wrap:wrap;gap:8px; }
@@ -35,7 +35,7 @@
 </style>
 <script src="/assets/js/route-queue.js?v=202612141310"></script>
 </head>
-<body>
+<body class="nb-orders">
 <button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
 <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
 <div class="dashboard-layout">
@@ -84,6 +84,12 @@
       </button>
     </div>
 
+    <div class="nb-today" id="nbToday">
+      <div><small>Pedidos hoy</small><strong id="tdToday">—</strong></div>
+      <div class="warn"><small>Pendientes</small><strong id="tdPend">—</strong></div>
+      <div class="ok"><small>Entregados</small><strong id="tdDone">—</strong></div>
+    </div>
+
     <div class="stats-grid" id="statsGrid">
       <div class="stat-card" style="cursor:pointer" onclick="loadOrders('',document.querySelector('.tab-btn:last-of-type'))"><div class="stat-label">Pedidos hoy</div><div class="stat-value" id="statToday">—</div></div>
       <div class="stat-card" style="cursor:pointer" onclick="loadOrders('pendiente',document.querySelectorAll('.tab-btn')[0])"><div class="stat-label">Pendientes</div><div class="stat-value" id="statPending" style="color:var(--warning)">—</div></div>
@@ -94,10 +100,10 @@
     </div>
 
     <div class="tab-nav">
-      <button class="tab-btn active" onclick="loadOrders('pendiente',this)">⏳ Pendientes <span class="bell-badge" id="pendingCount"></span></button>
-      <button class="tab-btn" onclick="loadOrders('aceptado',this)">✅ Aceptados</button>
-      <button class="tab-btn" onclick="loadOrders('en_preparacion',this)">👨‍🍳 En prep.</button>
-      <button class="tab-btn" onclick="loadOrders('listo',this)">📦 Listos</button>
+      <button class="tab-btn active" onclick="loadOrders('pendiente',this)">⏳ Pendientes <span class="bell-badge" id="pendingCount"></span><span class="tc" data-s="pendiente"></span></button>
+      <button class="tab-btn" onclick="loadOrders('aceptado',this)">✅ Aceptados<span class="tc" data-s="aceptado"></span></button>
+      <button class="tab-btn" onclick="loadOrders('en_preparacion',this)">👨‍🍳 En prep.<span class="tc" data-s="en_preparacion"></span></button>
+      <button class="tab-btn" onclick="loadOrders('listo',this)">📦 Listos<span class="tc" data-s="listo"></span></button>
       <button class="tab-btn" onclick="loadOrders('cancelado',this)">✕ Cancelados</button>
       <button class="tab-btn" onclick="loadEntregadosHoy(this)">✔ Entregados hoy</button>
       <button class="tab-btn" onclick="loadOrders('',this)">Todos</button>
@@ -686,6 +692,15 @@ function updateStats(orders) {
   document.getElementById('statPrep').textContent = orders.filter(o=>o.status==='en_preparacion').length;
   document.getElementById('statReady').textContent = orders.filter(o=>o.status==='listo').length;
   document.getElementById('statDone').textContent = orders.filter(o=>o.status==='entregado' && _isToday(o.updated_at||o.created_at)).length;
+  // Resumen compacto y contadores en las pestañas (vista móvil)
+  try {
+    var _cnt = {};
+    orders.forEach(function(o){ _cnt[o.status] = (_cnt[o.status] || 0) + 1; });
+    document.querySelectorAll('.tab-btn .tc').forEach(function(el){ var n = _cnt[el.getAttribute('data-s')] || 0; el.textContent = n ? n : ''; });
+    document.getElementById('tdToday').textContent = document.getElementById('statToday').textContent;
+    document.getElementById('tdPend').textContent = _cnt.pendiente || 0;
+    document.getElementById('tdDone').textContent = document.getElementById('statDone').textContent;
+  } catch (e) {}
   const pending = orders.filter(o=>o.status==='pendiente').length;
   document.getElementById('pendingCount').textContent = pending || '';
   document.getElementById('pendingCount').style.display = pending ? '' : 'none';
@@ -1385,6 +1400,6 @@ document.addEventListener('visibilitychange', function(){ if (!document.hidden) 
 window.addEventListener('nx:aviso', pollOrders); // llegó un aviso: actualizar de inmediato
 
 </script>
-<script src="/assets/js/cliente-ui.js?v=202610230041"></script>
+<script src="/assets/js/cliente-ui.js?v=202612301300"></script>
 </body>
 </html>
